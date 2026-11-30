@@ -1,5 +1,5 @@
 import { BRAND, type Page } from './content';
-import { LEGAL, SUPPORT_HOURS } from './legal';
+import { LEGAL, OPERATOR_LINE, SUPPORT_HOURS } from './legal';
 
 /**
  * /support: how to reach BookAIHub, and where to go instead when we are not
@@ -76,4 +76,7 @@ export const CONTACT = {
   hours: SUPPORT_HOURS,
   timeZone: 'Pacific Time',
   address: `${LEGAL.entity}, ${LEGAL.address}`,
+  /** "BookAIHub is a service operated by JLK Creative LLC." Shown on /support and in the footer. */
+  operator: OPERATOR_LINE,
+  legalName: LEGAL.operator,
 };

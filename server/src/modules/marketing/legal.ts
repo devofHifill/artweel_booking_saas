@@ -20,15 +20,23 @@ export const SUPPORT_HOURS = [
 ] as const;
 
 export const LEGAL = {
-  // BookAIHub is a DBA, not a corporation; the pages name only the DBA (Suren, 2026-11-25).
+  // BookAIHub is the customer-facing brand; JLK Creative LLC is the legal
+  // operator and the Stripe legal entity (client request, 2026-11-30). The
+  // pages name the operator once, define "BookAIHub" as it, then use the brand.
+  // Never "BookAIHub Inc." or any other corporate name.
   entity: 'BookAIHub',
+  operator: 'JLK Creative LLC',
   address: '133 Elder Ave, Imperial Beach, CA 91932',
   governingLaw: 'the State of California, USA',
   supportEmail: 'support@bookaihub.com',
   supportPhone: '+1 619-920-6864',
   supportHours: `${SUPPORT_HOURS.map(([days, time]) => `${days}, ${time}`).join(', and ')} (Pacific Time)`,
-  updated: 'November 25, 2026',
+  // The date the revised text is published. Do not backdate.
+  updated: 'November 30, 2026',
 };
+
+/** The one operator disclosure: the Support page and the site footer both show it. */
+export const OPERATOR_LINE = `${LEGAL.entity} is a service operated by ${LEGAL.operator}.`;
 
 const updated = `Last updated ${LEGAL.updated}.`;
 
@@ -42,13 +50,14 @@ export const TERMS: Page = {
     {
       heading: '1. Agreement to terms',
       body: [
-        `By accessing or using the website bookaihub.com, the web application at app.bookaihub.com, or any related services (together, the "Service") operated by ${LEGAL.entity} ("we", "us" or "our"), you agree to be bound by these Terms of Service ("Terms"). If you accept these Terms on behalf of a business or studio, you confirm that you have the authority to bind that business.`,
+        `These Terms are between you and ${LEGAL.operator}, which operates the ${BRAND} service. In these Terms, “${BRAND},” “we,” “us,” and “our” refer to ${LEGAL.operator} in its operation of the ${BRAND} service.`,
+        `By accessing or using the website bookaihub.com, the web application at app.bookaihub.com, or any related services (together, the “Service”), you agree to be bound by these Terms of Service (“Terms”). If you accept these Terms on behalf of a business or studio, you confirm that you have the authority to bind that business.`,
       ],
     },
     {
       heading: '2. Description of the Service',
       body: [
-        `${BRAND} provides cloud-based booking, scheduling, payment and client management software for studios, workshops, tour operators and other service businesses ("Merchants"), and the booking pages their customers use ("End Users").`,
+        `${BRAND} provides cloud-based booking, scheduling, payment and client management software for studios, workshops, tour operators and other service businesses (“Merchants”), and the booking pages their customers use (“End Users”).`,
       ],
     },
     {
@@ -62,7 +71,7 @@ export const TERMS: Page = {
       body: [
         'Subscription plans: paid access is billed monthly, in advance, at the price of the plan you choose at checkout or in your account.',
         'Automatic renewal: subscriptions renew at the end of each monthly billing period unless you cancel before the renewal date.',
-        `Payment processing: subscription payments are processed by our payment processor, Stripe, Inc. ("Stripe"). By providing a payment method, you authorise us and Stripe to charge the applicable subscription fees and taxes.`,
+        `Payment processing: subscription payments are processed by our payment processor, Stripe, Inc. (“Stripe”). By providing a payment method, you authorise us and Stripe to charge the applicable subscription fees and taxes.`,
         'Failed payments: if a payment fails, we may retry the charge and may suspend paid features until the balance is paid.',
       ],
     },
@@ -90,7 +99,7 @@ export const TERMS: Page = {
     {
       heading: '8. Disclaimer and limitation of liability',
       body: [
-        `The Service is provided "as is" and "as available". To the maximum extent permitted by law, ${BRAND} is not liable for any indirect, incidental or consequential damages, or for lost profits, revenue or data arising from your use of the Service. Our total liability will not exceed the fees you paid to ${BRAND} in the twelve (12) months before the claim.`,
+        `The Service is provided “as is” and “as available”. To the maximum extent permitted by law, ${BRAND} is not liable for any indirect, incidental or consequential damages, or for lost profits, revenue or data arising from your use of the Service. Our total liability will not exceed the fees you paid to ${BRAND} in the twelve (12) months before the claim.`,
       ],
     },
     {
@@ -113,7 +122,7 @@ export const PRIVACY: Page = {
     {
       heading: '1. Overview',
       body: [
-        `${LEGAL.entity} ("we", "us" or "our") respects your privacy and protects the personal data collected through bookaihub.com and app.bookaihub.com.`,
+        `${LEGAL.operator} operates the ${BRAND} service. This Privacy Policy explains how ${LEGAL.operator}, referred to in this policy as “${BRAND},” “we,” “us,” or “our,” collects, uses, discloses, and protects information in connection with the ${BRAND} service, including through bookaihub.com and app.bookaihub.com.`,
       ],
     },
     {

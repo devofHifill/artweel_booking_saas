@@ -181,6 +181,19 @@ describe('support', () => {
     expect(res.text).toContain('cannot change, cancel or refund a business');
   });
 
+  it('names JLK Creative LLC as the operator on /support, /terms, /privacy and in the footer', async () => {
+    for (const path of ['/support', '/terms', '/privacy', '/']) {
+      const res = await request(app).get(path);
+      expect(res.status, path).toBe(200);
+      expect(res.text, path).toContain('BookAIHub is a service operated by JLK Creative LLC.');
+      expect(res.text, path).not.toMatch(/BookAIHub,? Inc/i);
+    }
+    const terms = await request(app).get('/terms');
+    expect(terms.text).toContain('These Terms are between you and JLK Creative LLC, which operates the BookAIHub service.');
+    const privacy = await request(app).get('/privacy');
+    expect(privacy.text).toContain('JLK Creative LLC operates the BookAIHub service.');
+  });
+
   it('marks up its answers and how to reach us', async () => {
     const res = await request(app).get('/support');
 
