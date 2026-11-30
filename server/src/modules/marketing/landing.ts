@@ -968,11 +968,19 @@ function footerTrades(): string {
 // where they scroll to sections of that page, and '/' everywhere else, where
 // they go back to the home page's sections.
 
+/**
+ * Google Search Console ownership token for bookaihub.com (from the SEO team,
+ * 2026-11-30). Public by design: it loads nothing and tracks no one. Removing
+ * it un-verifies the property in Search Console.
+ */
+const GOOGLE_SITE_VERIFICATION = 'u5s5jwdFQeDw6atOWF86H8oYE5OwG9qf0XiAaKqu2QM';
+
 function htmlHead(page: Page, canonical: string, ogType: 'website' | 'article'): string {
   return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(page.title)}</title>
 <meta name="description" content="${escapeHtml(page.description)}">
+<meta name="google-site-verification" content="${GOOGLE_SITE_VERIFICATION}">
 <meta name="theme-color" content="#faf9f6">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="${escapeHtml(canonical)}">

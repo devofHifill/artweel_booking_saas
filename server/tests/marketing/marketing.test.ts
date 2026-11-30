@@ -181,6 +181,14 @@ describe('support', () => {
     expect(res.text).toContain('cannot change, cancel or refund a business');
   });
 
+  it('carries the Google Search Console verification tag on the home page', async () => {
+    // Search Console re-checks this tag; losing it un-verifies bookaihub.com.
+    const res = await request(app).get('/');
+    expect(res.text).toContain(
+      '<meta name="google-site-verification" content="u5s5jwdFQeDw6atOWF86H8oYE5OwG9qf0XiAaKqu2QM">',
+    );
+  });
+
   it('names JLK Creative LLC as the operator on /support, /terms, /privacy and in the footer', async () => {
     for (const path of ['/support', '/terms', '/privacy', '/']) {
       const res = await request(app).get(path);
