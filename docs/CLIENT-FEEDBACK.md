@@ -12,7 +12,7 @@ replying "already fixed".
 
 ## Progress
 
-**22 of 33 done** (✅ FB-01, FB-02, FB-03, FB-04, FB-05, FB-06, FB-07, FB-08, FB-09, FB-10, FB-11, FB-12, FB-13, FB-14, FB-15, FB-16, FB-17, FB-18, FB-24, FB-30, FB-31, FB-32) · 10 pending.
+**22 of 33 done** (✅ FB-01, FB-02, FB-03, FB-04, FB-05, FB-06, FB-07, FB-08, FB-09, FB-10, FB-11, FB-12, FB-13, FB-14, FB-15, FB-16, FB-17, FB-18, FB-24, FB-30, FB-31, FB-32) · 11 pending.
 
 ## Legend
 
