@@ -1097,6 +1097,7 @@ function siteFooter(vertical: Vertical, at: '' | '/'): string {
       <a href="/sitemap.xml">Sitemap</a>
       <a href="#main" class="to-top">Back to top <i aria-hidden="true">↑</i></a>
     </div>
+    <p class="footer-legal">${escapeHtml(CONTACT.operator)}</p>
   </div>
 </footer>`;
 }
@@ -1529,6 +1530,7 @@ export function renderSupportPage(page: Page = SUPPORT): string {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: BRAND,
+    legalName: CONTACT.legalName,
     url: config.PUBLIC_URL,
     contactPoint: [
       {
@@ -1596,6 +1598,7 @@ ${siteHeader(GENERAL, '/')}
         <p>${escapeHtml(CONTACT.address.split(', ').slice(1).join(', '))}</p>
       </div>
     </div>
+    <p class="container sup-operator">${escapeHtml(CONTACT.operator)}</p>
   </section>
 
   <section class="section tight sup-who" aria-labelledby="whoTitle">

@@ -1169,6 +1169,7 @@ html:not(.js) .cmp .them .tx{background-size:100% 1px}
 .footer-bottom .fbm{margin-right:auto}
 .footer-bottom a{transition:color .2s}
 .footer-bottom a:hover{color:var(--ink)}
+.footer-legal{margin:14px 0 0;font-size:12.5px;color:var(--muted)}
 .to-top{display:inline-flex;align-items:center;gap:8px}
 .to-top i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-style:normal;background:#fff;box-shadow:0 0 0 1px var(--line);color:var(--ink);transition:transform .3s var(--ease),background .3s,color .3s}
 .to-top:hover i{transform:translateY(-3px);background:var(--ink);color:#fff}
@@ -1354,6 +1355,7 @@ export const DOC_CSS = `
 .sup-hero{padding-bottom:40px}
 .sup-contact{padding:0 0 120px}
 .sup-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.sup-operator{margin-top:18px;font-size:13.5px;color:var(--muted)}
 .sup-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:26px 26px 24px;border-radius:24px;background:#fff;box-shadow:0 0 0 1px var(--line),0 24px 48px -36px rgba(14,15,18,.3);transition:transform .35s var(--ease),box-shadow .35s var(--ease)}
 a.sup-card:hover{transform:translateY(-3px);box-shadow:0 0 0 1px rgba(239,90,36,.35),0 30px 60px -34px rgba(239,90,36,.45)}
 .sup-ic{display:grid;place-items:center;width:44px;height:44px;margin-bottom:14px;border-radius:14px;background:var(--accent-soft);color:var(--accent)}
