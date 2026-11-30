@@ -12,7 +12,7 @@ replying "already fixed".
 
 ## Progress
 
-**22 of 33 done** (✅ FB-01, FB-02, FB-03, FB-04, FB-05, FB-06, FB-07, FB-08, FB-09, FB-10, FB-11, FB-12, FB-13, FB-14, FB-15, FB-16, FB-17, FB-18, FB-24, FB-30, FB-31, FB-32) · 11 pending.
+**23 of 33 done** (✅ FB-01, FB-02, FB-03, FB-04, FB-05, FB-06, FB-07, FB-08, FB-09, FB-10, FB-11, FB-12, FB-13, FB-14, FB-15, FB-16, FB-17, FB-18, FB-24, FB-30, FB-31, FB-32, FB-33) · 10 pending.
 
 ## Legend
 
@@ -77,7 +77,7 @@ replying "already fixed".
 | ✅ | FB-24 | Customize notifications: edit/save, preview, restore default, merge fields, test send | Fix | Partly genuine | Edit/save, preview, merge-field chips and "Send a test" exist. **No restore-to-default** — there is no route to delete an override. | **Deployed 2026-11-11** (PR #58). Each message's editor has **Restore default**, shown only when the studio has its own wording, with an inline confirmation (the studio's version cannot be brought back). `DELETE /notifications/templates/:templateKey/:channel` removes that channel's override only, owners and admins only, and leaves the message's on/off alone. 7 new tests. Checked locally end to end; on live the button is in the dashboard, and Galaxy Empire has no custom wording yet, so there was nothing to restore. Edit/save, preview, merge-field chips and test send were already there: client to retest. | Deployed |
 | ⬜ | FB-25 | Test more instructors without paying for an upgrade | Plan restriction | Not a bug | Solo allows one instructor (`plan.ts`). The platform admin can set a studio's plan with `comp` (`POST /platform/organizations/:id/plan`). | Comp the client's test studio to Studio/Pro from the admin panel. Controlled destinations: use their own email/phone as staff and customers. | Open |
 | ⬜ | FB-26 | Tax handling | Future feature | Genuine | Settings says it plainly: tax is not calculated. | Stripe Tax or a per-studio flat rate — needs a decision on scope. Now more pressing: going live with real money started 2026-11-17 (FB-22). Check with an accountant whether plans or bookings need sales tax before charging for real. | Open |
-| ⬜ | FB-33 | *(client request 2026-11-30)* Name JLK Creative LLC as the legal operator of BookAIHub on Terms, Privacy, Support and the footer | Copy | Genuine | The pages named only "BookAIHub" as the operator (decision of 2026-11-25: the DBA alone). JLK Creative LLC is the Stripe legal entity. | `legal.ts` gains `LEGAL.operator` and one `OPERATOR_LINE`. Terms and Privacy open with the client's wording; /support and every footer show "BookAIHub is a service operated by JLK Creative LLC."; schema.org `legalName` set; "Last updated" November 30, 2026. Contact details unchanged. Test in `marketing.test.ts`. | Built and tested locally; not deployed |
+| ✅ | FB-33 | *(client request 2026-11-30)* Name JLK Creative LLC as the legal operator of BookAIHub on Terms, Privacy, Support and the footer | Copy | Genuine | The pages named only "BookAIHub" as the operator (decision of 2026-11-25: the DBA alone). JLK Creative LLC is the Stripe legal entity. | `legal.ts` gains `LEGAL.operator` and one `OPERATOR_LINE`. Terms and Privacy open with the client's wording; /support and every footer show "BookAIHub is a service operated by JLK Creative LLC."; schema.org `legalName` set; "Last updated" November 30, 2026. Contact details unchanged. Test in `marketing.test.ts`. | Deployed 2026-11-30 (45f79fd, PR #92); live pages checked signed out on desktop and mobile |
 
 ## Later improvements (client-flagged, not for now)
 
