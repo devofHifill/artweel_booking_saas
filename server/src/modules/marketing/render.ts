@@ -1,6 +1,7 @@
 import { config } from '../../config';
 import { PLANS } from '../billing/plan';
 import { BRAND, type Page } from './content';
+import type { SitemapEntry } from '../blog/core/feed';
 
 /**
  * Helpers shared by the marketing site: HTML escaping, structured data, the
@@ -92,8 +93,12 @@ export function structuredData(page: Page, canonical: string): string {
     .join('');
 }
 
-/** Search engines get an explicit map rather than having to crawl for it. */
-export function renderSitemap(pages: Page[]): string {
+/**
+ * Search engines get an explicit map rather than having to crawl for it.
+ * `extra` carries rows owned by other modules — the blog's posts, with the
+ * date each last changed.
+ */
+export function renderSitemap(pages: Page[], extra: SitemapEntry[] = []): string {
   const base = config.PUBLIC_URL.replace(/\/$/, '');
 
   const urls = pages
@@ -104,6 +109,12 @@ export function renderSitemap(pages: Page[]): string {
 
       return `  <url><loc>${escapeHtml(loc)}</loc><priority>${priority}</priority></url>`;
     })
+    .concat(
+      extra.map(
+        (row) =>
+          `  <url><loc>${escapeHtml(row.loc)}</loc>${row.lastmod ? `<lastmod>${row.lastmod.toISOString()}</lastmod>` : ''}<priority>${row.priority}</priority></url>`,
+      ),
+    )
     .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>

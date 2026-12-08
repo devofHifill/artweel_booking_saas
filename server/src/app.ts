@@ -13,6 +13,7 @@ import { allowEmbedding, embedRouter } from './modules/public/embed';
 import { mediaPublic } from './modules/media/media.route';
 import { webhookRouter } from './modules/payments/webhook.route';
 import { marketingRouter } from './modules/marketing/marketing.route';
+import { blogPublicRouter } from './modules/blog/blog.wiring';
 import { inboundRouter } from './modules/notifications/inbound.route';
 import {
   calendarCallbackRouter,
@@ -49,6 +50,9 @@ export function createApp() {
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           imgSrc: ["'self'", 'data:', 'https:'],
           connectSrc: ["'self'"],
+          // Blog posts may embed YouTube (blog/core/sanitize.ts allows
+          // nothing else). Without this, frame-src falls back to 'self'.
+          frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://www.youtube.com'],
           frameAncestors: ["'self'"],
         },
       },
@@ -142,6 +146,9 @@ export function createApp() {
    * it after the API and the booking pages means it can never shadow them
    * even if a future page slug collides.
    */
+  // The blog, before the marketing site: /blog/* is all its own, and
+  // anything it does not have falls through to the same 404 page.
+  app.use(blogPublicRouter);
   app.use(marketingRouter);
 
   app.use(notFound);

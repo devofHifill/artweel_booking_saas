@@ -2857,3 +2857,127 @@ model PlanSetting {
 
   @@map("plan_settings")
 }
+
+// ---------------------------------------------------------------------------
+// Blog (BLOG-PLAN.md). Platform-level marketing content at /blog — not a
+// studio feature, so none of these tables carries an organization_id.
+//
+// Portable by design: the code in src/modules/blog/core never touches these
+// models directly, only through the BlogStore interface
+// (src/modules/blog/adapters/prisma.ts). Images are stored as URLs rather
+// than as a foreign key to media rows, so another platform can use any store.
+// ---------------------------------------------------------------------------
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+/// A post is public when status = PUBLISHED and published_at <= now().
+/// A PUBLISHED post with a future published_at is SCHEDULED; no job flips it,
+/// the public queries simply start returning it when its time comes.
+model BlogPost {
+  id      String         @id @default(uuid()) @db.Uuid
+  slug    String         @unique
+  status  BlogPostStatus @default(DRAFT)
+  title   String
+  excerpt String         @default("")
+  /// Sanitised on save AND again on render.
+  contentHtml String @default("") @map("content_html")
+
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  authorId   String? @map("author_id") @db.Uuid
+  categoryId String? @map("category_id") @db.Uuid
+
+  coverImageUrl String? @map("cover_image_url")
+  coverAlt      String  @default("") @map("cover_alt")
+  coverWidth    Int?    @map("cover_width")
+  coverHeight   Int?    @map("cover_height")
+  ogImageUrl    String? @map("og_image_url")
+
+  seoTitle        String  @default("") @map("seo_title")
+  metaDescription String  @default("") @map("meta_description")
+  canonicalUrl    String? @map("canonical_url")
+  noindex         Boolean @default(false)
+  /// [{ q, a }] — rendered under the post and as FAQPage JSON-LD.
+  faqs            Json    @default("[]")
+  readingMinutes  Int     @default(1) @map("reading_minutes")
+
+  author    BlogAuthor?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  category  BlogCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tags      BlogPostTag[]
+  redirects BlogRedirect[]
+
+  @@index([status, publishedAt])
+  @@index([categoryId])
+  @@map("blog_posts")
+}
+
+model BlogAuthor {
+  id        String  @id @default(uuid()) @db.Uuid
+  slug      String  @unique
+  name      String
+  /// Short job title shown under the name, e.g. "Studio operations writer".
+  role      String  @default("")
+  bio       String  @default("")
+  avatarUrl String? @map("avatar_url")
+  /// Optional link to a login. An author page is an expertise signal for
+  /// search; the author does not need an account to have one.
+  userId    String? @map("user_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  posts     BlogPost[]
+
+  @@map("blog_authors")
+}
+
+model BlogCategory {
+  id          String @id @default(uuid()) @db.Uuid
+  slug        String @unique
+  name        String
+  description String @default("")
+
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  posts     BlogPost[]
+
+  @@map("blog_categories")
+}
+
+model BlogTag {
+  id   String @id @default(uuid()) @db.Uuid
+  slug String @unique
+  name String
+
+  posts BlogPostTag[]
+
+  @@map("blog_tags")
+}
+
+model BlogPostTag {
+  postId String @map("post_id") @db.Uuid
+  tagId  String @map("tag_id") @db.Uuid
+
+  post BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  BlogTag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId])
+  @@map("blog_post_tags")
+}
+
+/// An old slug of a post. /blog/<fromSlug> answers 301 to the post's current
+/// slug, so renaming a published post never breaks a link or loses its rank.
+model BlogRedirect {
+  id       String @id @default(uuid()) @db.Uuid
+  fromSlug String @unique @map("from_slug")
+  postId   String @map("post_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("blog_redirects")
+}

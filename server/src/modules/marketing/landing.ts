@@ -1021,6 +1021,7 @@ function siteHeader(vertical: Vertical, at: '' | '/'): string {
         <a href="${at}#how"${spy}>How it works</a>
         <a href="${at}#pricing"${spy}>Pricing</a>
         <a href="${at}#faq"${spy}>FAQ</a>
+        <a href="/blog">Blog</a>
         <!-- TEMPORARY demo link — remove with the /demo mount in app.ts -->
         <a href="/demo" class="nav-demo">Demo</a>
       </nav>
@@ -1038,6 +1039,7 @@ function siteHeader(vertical: Vertical, at: '' | '/'): string {
         <a href="${at}#how">How it works</a>
         <a href="${at}#pricing">Pricing</a>
         <a href="${at}#faq">FAQ</a>
+        <a href="/blog">Blog</a>
         <!-- TEMPORARY demo link — remove with the /demo mount in app.ts -->
         <a href="/demo">Live demo</a>
       </div>
@@ -1086,6 +1088,7 @@ function siteFooter(vertical: Vertical, at: '' | '/'): string {
       <nav class="footer-col" aria-labelledby="fcol3">
         <h2 class="footer-h" id="fcol3">Guides</h2>
         ${GUIDES.map((guide) => `<a href="/${guide.slug}">${escapeHtml(guide.title)}</a>`).join('')}
+        <a href="/blog" class="fc-more">The blog →</a>
       </nav>
       <nav class="footer-col" aria-labelledby="fcol4">
         <h2 class="footer-h" id="fcol4">Compare</h2>
@@ -1414,6 +1417,57 @@ ${siteFooter(GENERAL, '/')}
 <script>${LANDING_JS}</script>
 </body>
 </html>`;
+}
+
+// --- Shell for pages rendered elsewhere (the blog) ----------------------------
+
+/**
+ * The site's head, header and footer around a body that some other module
+ * rendered. Used by the blog (modules/blog/blog.wiring.ts), whose portable
+ * core produces its own title, meta, canonical and JSON-LD in `headTags`.
+ */
+export function renderSiteShell(input: { headTags: string; css: string; body: string }): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+${input.headTags}
+<meta name="google-site-verification" content="${GOOGLE_SITE_VERIFICATION}">
+<meta name="theme-color" content="#faf9f6">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="${FAVICON_HREF}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+<style>${LANDING_CSS}</style>
+<style>${input.css}</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+${siteHeader(GENERAL, '/')}
+
+<main id="main">
+${input.body}
+</main>
+
+${siteFooter(GENERAL, '/')}
+
+<script>${LANDING_JS}</script>
+</body>
+</html>`;
+}
+
+/** The trial call to action, for the blog's inline and end-of-post blocks. */
+export function trialCtaHtml(opts: { heading: string; text: string }): string {
+  return `<div class="blog-host-cta">
+  <div>
+    <h2>${escapeHtml(opts.heading)}</h2>
+    <p>${escapeHtml(opts.text)}</p>
+  </div>
+  <div class="blog-host-cta-actions">${primary('/app?signup=1', 'Start free for 14 days', {})}${secondary('/pricing', 'See pricing', {})}</div>
+</div>`;
 }
 
 // --- Not found ---------------------------------------------------------------
