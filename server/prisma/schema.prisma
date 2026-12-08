@@ -506,6 +506,7 @@ model User {
   refreshTokens      RefreshToken[]
   verificationTokens VerificationToken[]
   platformAdmin      PlatformAdmin[]
+  blogAccess         BlogAccess[]
   platformGrants     PlatformAdmin[] @relation("PlatformAdminGrantedBy")
   supportSessions    SupportSession[]
   invitationsSent     Invitation[] @relation("InvitationInvitedBy")
@@ -2911,6 +2912,7 @@ model BlogPost {
   category  BlogCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   tags      BlogPostTag[]
   redirects BlogRedirect[]
+  revisions BlogRevision[]
 
   @@index([status, publishedAt])
   @@index([categoryId])
@@ -2980,4 +2982,54 @@ model BlogRedirect {
   post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@map("blog_redirects")
+}
+
+/// A saved version of a post's title and body, newest kept, at most 20 per
+/// post. Written by every save that changes either; restoring one is itself
+/// a save, so it can be undone the same way.
+model BlogRevision {
+  id          String   @id @default(uuid()) @db.Uuid
+  postId      String   @map("post_id") @db.Uuid
+  title       String
+  contentHtml String   @map("content_html")
+  /// Snapshot, no FK — same reasoning as platform_audit_log.actor_email.
+  savedByUserId String @map("saved_by_user_id") @db.Uuid
+  savedByEmail  String @map("saved_by_email")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  post BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+  @@map("blog_revisions")
+}
+
+enum BlogRole {
+  /// Writes and edits drafts. Cannot publish, unpublish, delete, or touch a
+  /// post that is public or scheduled.
+  WRITER
+  /// Everything a writer can do, plus publishing and authors/categories.
+  EDITOR
+}
+
+/// Blog-only authority for people who are not platform admins (the SEO team).
+/// Platform admins are editors without a row here. Granted and revoked like
+/// PlatformAdmin: revoking sets revoked_at, the row stays as the record.
+///
+/// "One LIVE grant per user" is a PARTIAL unique index the migration creates
+/// by hand (Prisma cannot express it):
+///   CREATE UNIQUE INDEX blog_access_user_id_live_key
+///     ON blog_access(user_id) WHERE revoked_at IS NULL;
+model BlogAccess {
+  id     String   @id @default(uuid()) @db.Uuid
+  userId String   @map("user_id") @db.Uuid
+  role   BlogRole
+
+  grantedByUserId String?   @map("granted_by_user_id") @db.Uuid
+  grantedAt       DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("blog_access")
 }

@@ -153,4 +153,179 @@ export interface BlogConfig {
   onView?: (path: string, referrer: string | undefined, source: string | undefined) => void;
   /** Injected so tests can move time; defaults to new Date(). */
   now?: () => Date;
+  /** Responsive `srcset` for an image URL the host stores, or null. */
+  imageSrcset?: (url: string) => string | null;
+}
+
+// --- Admin (Phase 2) ---------------------------------------------------------
+
+/**
+ * WRITER: drafts only — create, edit while DRAFT, preview, upload images.
+ * EDITOR: everything, including publishing and authors/categories.
+ */
+export type BlogRole = 'WRITER' | 'EDITOR';
+
+/** Who is acting. Resolved by the host from its own login. */
+export interface BlogActor {
+  userId: string;
+  email: string;
+  role: BlogRole;
+}
+
+/** A post as the editor sees it: everything, whatever its status. */
+export interface BlogAdminPost extends BlogPost {
+  createdAt: Date;
+}
+
+/** What a save writes. Already validated, sanitised and measured by the router. */
+export interface BlogPostWrite {
+  title: string;
+  slug: string;
+  excerpt: string;
+  contentHtml: string;
+  readingMinutes: number;
+  authorId: string | null;
+  categoryId: string | null;
+  /** Tag NAMES; the store finds or creates each by its slug. */
+  tags: string[];
+  cover: BlogImage | null;
+  ogImageUrl: string | null;
+  seoTitle: string;
+  metaDescription: string;
+  canonicalUrl: string | null;
+  noindex: boolean;
+  faqs: BlogFaq[];
+}
+
+export type BlogAdminStatusFilter = BlogPostStatus | 'SCHEDULED' | 'LIVE';
+
+export interface BlogAdminListQuery {
+  page: number;
+  perPage: number;
+  status?: BlogAdminStatusFilter;
+  q?: string;
+  categoryId?: string;
+  authorId?: string;
+}
+
+export interface BlogRevisionSummary {
+  id: string;
+  title: string;
+  savedByEmail: string;
+  createdAt: Date;
+}
+
+/** Something worth an audit row. The host decides where it goes. */
+export interface BlogAuditEvent {
+  actor: BlogActor;
+  action:
+    | 'blog.post.create'
+    | 'blog.post.update'
+    | 'blog.post.publish'
+    | 'blog.post.unpublish'
+    | 'blog.post.archive'
+    | 'blog.post.delete'
+    | 'blog.post.restore_revision'
+    | 'blog.author.create'
+    | 'blog.author.update'
+    | 'blog.author.delete'
+    | 'blog.category.create'
+    | 'blog.category.update'
+    | 'blog.category.delete';
+  targetId: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface BlogAuthorWrite {
+  slug: string;
+  name: string;
+  role: string;
+  bio: string;
+  avatarUrl: string | null;
+}
+
+export interface BlogCategoryWrite {
+  slug: string;
+  name: string;
+  description: string;
+}
+
+/**
+ * Write side of the store. Every method that changes something takes the
+ * actor so the adapter can record the audit event in the SAME transaction.
+ */
+export interface BlogAdminStore {
+  list(query: BlogAdminListQuery, now: Date): Promise<{ items: BlogPostSummary[]; total: number }>;
+  get(id: string): Promise<BlogAdminPost | null>;
+  /** True if `slug` is another post's slug or another post's old slug. */
+  slugTaken(slug: string, exceptPostId?: string): Promise<boolean>;
+
+  create(data: BlogPostWrite, actor: BlogActor): Promise<BlogAdminPost>;
+  /**
+   * Saves `data`. If `expectedUpdatedAt` is given and the row has changed
+   * since, nothing is written and 'stale' is returned. If `redirectFrom` is
+   * given, that old slug starts redirecting to this post. A change to the
+   * title or body writes a revision (20 kept).
+   */
+  update(
+    id: string,
+    data: BlogPostWrite,
+    actor: BlogActor,
+    opts: { expectedUpdatedAt?: Date; redirectFrom?: string | null; action?: BlogAuditEvent['action']; metadata?: Record<string, unknown> },
+  ): Promise<BlogAdminPost | 'stale'>;
+  setStatus(
+    id: string,
+    status: BlogPostStatus,
+    publishedAt: Date | null,
+    actor: BlogActor,
+    action: BlogAuditEvent['action'],
+  ): Promise<BlogAdminPost>;
+  remove(id: string, actor: BlogActor): Promise<void>;
+
+  revisions(postId: string): Promise<BlogRevisionSummary[]>;
+  revision(postId: string, revisionId: string): Promise<{ title: string; contentHtml: string } | null>;
+
+  listAuthors(): Promise<(BlogAuthor & { postCount: number })[]>;
+  createAuthor(data: BlogAuthorWrite, actor: BlogActor): Promise<BlogAuthor>;
+  updateAuthor(id: string, data: BlogAuthorWrite, actor: BlogActor): Promise<BlogAuthor | null>;
+  removeAuthor(id: string, actor: BlogActor): Promise<boolean>;
+
+  listCategories(): Promise<(BlogCategory & { postCount: number })[]>;
+  createCategory(data: BlogCategoryWrite, actor: BlogActor): Promise<BlogCategory>;
+  updateCategory(id: string, data: BlogCategoryWrite, actor: BlogActor): Promise<BlogCategory | null>;
+  removeCategory(id: string, actor: BlogActor): Promise<boolean>;
+
+  listTags(): Promise<(BlogTag & { postCount: number })[]>;
+  authorSlugTaken(slug: string, exceptId?: string): Promise<boolean>;
+  categorySlugTaken(slug: string, exceptId?: string): Promise<boolean>;
+}
+
+export interface BlogUploadedImage {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** What a host supplies to switch the admin API on. */
+export interface BlogAdminConfig {
+  store: BlogAdminStore;
+  /** Who is calling, from the host's own login; null = not allowed in. */
+  resolveActor(req: import('express').Request): Promise<BlogActor | null>;
+  /**
+   * The error the host's error handler renders. `details` is per-field
+   * validation messages.
+   */
+  error(status: number, code: string, message: string, details?: { field: string; message: string }[]): Error;
+  /** What an outsider gets: the host's ordinary 404, so the API's existence is not confirmed. */
+  notFound: import('express').RequestHandler;
+  media: {
+    /** Parse the upload from the request, process and store it. Throws a host error on bad input. */
+    upload(req: import('express').Request): Promise<BlogUploadedImage>;
+    /** Uploaded blog images, newest first. */
+    list(): Promise<BlogUploadedImage[]>;
+  };
+  /** HMAC key for preview links. Long, random, server-side only. */
+  previewSecret: string;
+  /** How long a preview link works. */
+  previewTtlMs: number;
 }

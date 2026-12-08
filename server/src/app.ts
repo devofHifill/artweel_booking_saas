@@ -13,7 +13,12 @@ import { allowEmbedding, embedRouter } from './modules/public/embed';
 import { mediaPublic } from './modules/media/media.route';
 import { webhookRouter } from './modules/payments/webhook.route';
 import { marketingRouter } from './modules/marketing/marketing.route';
-import { blogPublicRouter } from './modules/blog/blog.wiring';
+import {
+  blogAccessRouter,
+  blogAdminRouter,
+  blogPreviewRouter,
+  blogPublicRouter,
+} from './modules/blog/blog.wiring';
 import { inboundRouter } from './modules/notifications/inbound.route';
 import {
   calendarCallbackRouter,
@@ -95,7 +100,9 @@ export function createApp() {
    * capability that does reach inside one studio is a support session, and that
    * keeps the choke point. Answers 404 to everyone without a live grant.
    */
+  app.use('/api/platform/blog-access', blogAccessRouter);
   app.use('/api/platform', platformRouter);
+  app.use('/api/blog-admin', blogAdminRouter);
   // Unauthenticated, rate limited, and the only surface a stranger can reach.
   /**
    * The booking page, and the only thing in this app that may be framed.
@@ -148,6 +155,7 @@ export function createApp() {
    */
   // The blog, before the marketing site: /blog/* is all its own, and
   // anything it does not have falls through to the same 404 page.
+  app.use(blogPreviewRouter);
   app.use(blogPublicRouter);
   app.use(marketingRouter);
 

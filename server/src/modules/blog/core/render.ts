@@ -1,7 +1,7 @@
 import { sanitizePostHtml } from './sanitize';
 import { escapeHtml, formatDate, slugify, textOf, truncate } from './text';
 import { BLOG_CSS } from './style';
-import { blogLd, blogUrl, breadcrumbLd, faqLd, headTags, postLd } from './seo';
+import { absoluteUrl, blogLd, blogUrl, breadcrumbLd, faqLd, headTags, postLd } from './seo';
 import type {
   BlogAuthor,
   BlogCategory,
@@ -50,17 +50,18 @@ function avatar(author: BlogAuthor, size: 'sm' | 'lg'): string {
     : `<span class="blog-avatar ${size}" aria-hidden="true">${escapeHtml(initials(author.name))}</span>`;
 }
 
-function coverImg(post: BlogPostSummary, sizes: string, eager = false): string {
+function coverImg(cfg: BlogConfig, post: BlogPostSummary, sizes: string, eager = false): string {
   if (!post.cover) return '';
   const dims =
     post.cover.width && post.cover.height ? ` width="${post.cover.width}" height="${post.cover.height}"` : '';
-  return `<img src="${escapeHtml(post.cover.url)}" alt="${escapeHtml(post.cover.alt)}"${dims} sizes="${sizes}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+  const srcset = cfg.imageSrcset?.(post.cover.url);
+  return `<img src="${escapeHtml(post.cover.url)}"${srcset ? ` srcset="${escapeHtml(srcset)}" sizes="${sizes}"` : ''} alt="${escapeHtml(post.cover.alt)}"${dims} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
 }
 
 function card(cfg: BlogConfig, post: BlogPostSummary, featured = false): string {
   const href = `${cfg.basePath}/${post.slug}`;
   return `<article class="blog-card${featured ? ' featured' : ''}">
-  <a class="blog-card-media${post.cover ? '' : ' empty'}" href="${href}" tabindex="-1" aria-hidden="true">${coverImg(post, featured ? '(max-width: 900px) 100vw, 60vw' : '(max-width: 900px) 100vw, 33vw', featured) || `<span class="blog-card-ph">${escapeHtml(post.category?.name ?? cfg.siteName)}</span>`}</a>
+  <a class="blog-card-media${post.cover ? '' : ' empty'}" href="${href}" tabindex="-1" aria-hidden="true">${coverImg(cfg, post, featured ? '(max-width: 900px) 100vw, 60vw' : '(max-width: 900px) 100vw, 33vw', featured) || `<span class="blog-card-ph">${escapeHtml(post.category?.name ?? cfg.siteName)}</span>`}</a>
   <div class="blog-card-body">
     ${post.category ? `<a class="blog-kicker" href="${cfg.basePath}/category/${post.category.slug}">${escapeHtml(post.category.name)}</a>` : ''}
     <h${featured ? 2 : 3} class="blog-card-title"><a href="${href}">${escapeHtml(post.title)}</a></h${featured ? 2 : 3}>
@@ -249,7 +250,7 @@ export function renderArchive(cfg: BlogConfig, archive: ArchiveKind, input: List
         name: archive.author.name,
         ...(archive.author.role ? { jobTitle: archive.author.role } : {}),
         ...(archive.author.bio ? { description: archive.author.bio } : {}),
-        ...(archive.author.avatarUrl ? { image: archive.author.avatarUrl } : {}),
+        ...(archive.author.avatarUrl ? { image: absoluteUrl(cfg, archive.author.avatarUrl) } : {}),
         url: base,
       },
     });
@@ -281,12 +282,13 @@ export function renderPost(
   cfg: BlogConfig,
   post: BlogPost,
   related: BlogPostSummary[],
-  opts: { preview?: boolean } = {},
+  /** A preview: noindex, and this note in a bar across the top. */
+  opts: { preview?: string } = {},
 ): string {
   const canonical = post.canonicalUrl || blogUrl(cfg, `/${post.slug}`);
   const { html, toc } = processBody(cfg, post.contentHtml);
   const withToc = toc.length >= 3;
-  const image = post.ogImageUrl ?? post.cover?.url ?? null;
+  const image = absoluteUrl(cfg, post.ogImageUrl ?? post.cover?.url ?? null);
 
   const jsonLd: unknown[] = [
     postLd(cfg, post, canonical),
@@ -358,7 +360,7 @@ export function renderPost(
   const footerCta = cfg.postFooterCta();
 
   const body = `<div class="blog">
-${opts.preview ? `<div class="blog-preview-bar" role="status">Preview — this post is not public${post.status === 'PUBLISHED' && post.publishedAt ? ` until ${escapeHtml(formatDate(post.publishedAt, cfg.locale))}` : ''}.</div>` : ''}
+${opts.preview ? `<div class="blog-preview-bar" role="status">${escapeHtml(opts.preview)}</div>` : ''}
 <article class="blog-post">
   <header class="blog-hero post">
     <div class="blog-wrap">
@@ -369,7 +371,7 @@ ${opts.preview ? `<div class="blog-preview-bar" role="status">Preview — this p
       <p class="blog-meta">${post.author ? `<a class="blog-byline" href="${cfg.basePath}/author/${post.author.slug}">${avatar(post.author, 'sm')}${escapeHtml(post.author.name)}</a>` : ''}${dateHtml(cfg, post.publishedAt)}<span>${post.readingMinutes} min read</span>${updated}</p>
     </div>
   </header>
-  ${post.cover ? `<figure class="blog-cover"><div class="blog-wrap">${coverImg(post, '(max-width: 1100px) 100vw, 1100px', true)}</div></figure>` : ''}
+  ${post.cover ? `<figure class="blog-cover"><div class="blog-wrap">${coverImg(cfg, post, '(max-width: 1100px) 100vw, 1100px', true)}</div></figure>` : ''}
   <div class="blog-body${withToc ? ' with-toc' : ''}"><div class="blog-wrap">
     ${tocHtml}
     <div class="blog-main">

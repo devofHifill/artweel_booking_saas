@@ -2,8 +2,9 @@
 
 **Status:** plan written 2026-12-08; all seven **[DECIDE]** defaults accepted
 by Suren the same day. **Phase 1 built 2026-12-08** on branch
-`feat/blog-phase-1` (not yet committed or deployed) — see "Phase 1 — as
-built" at the end.
+`feat/blog-phase-1` and committed; **Phase 2 built 2026-12-08** on the same
+branch (not yet committed). Nothing deployed — see the "as built" sections at
+the end.
 
 ## Goal
 
@@ -215,3 +216,47 @@ per-studio blogs (studios have their own `site` pages already).
 **Before deploying:** the header links to `/blog` from every page, so either
 have posts ready (Phase 2's editor) or deploy Phase 1 and 2 together. An
 empty blog shows "No posts here yet."
+
+## Phase 2 — as built (2026-12-08)
+
+- **Migration** `20261209120000_blog_access`: `blog_revisions` and
+  `blog_access` (enum `BlogRole` WRITER | EDITOR). A partial unique index
+  (`WHERE revoked_at IS NULL`) allows one live grant per user; revoked rows
+  stay as history.
+- **Core** `core/admin.router.ts` (`createBlogAdminRouter`,
+  `createBlogPreviewRouter`), `core/preview.ts` (HMAC preview tokens). The
+  admin store interface (`BlogAdminStore`) and `BlogAdminConfig` are in
+  `types.ts`; core still imports nothing from the host.
+- **API** at `/api/blog-admin`: `me`; posts list/get/create/update/delete;
+  publish (optional `at` = schedule), unpublish, archive; revisions list and
+  restore; preview link; authors and categories CRUD; tags; media list/upload.
+  - Writers edit drafts only (403 `BLOG_WRITER_DRAFTS_ONLY`); publishing,
+    authors, categories and deleting are editor-only (403 `BLOG_EDITOR_ONLY`).
+    Anyone without access gets the normal 404.
+  - Saves carry `baseUpdatedAt`; a stale save gets 409 `BLOG_EDIT_CONFLICT`
+    instead of overwriting a colleague.
+  - Renaming a post that was ever public adds a 301; a published post can't
+    be deleted (409 `BLOG_POST_PUBLISHED`) — unpublish first.
+  - Revisions: 20 kept per post; saves by the same person within 10 minutes
+    update the latest one rather than adding another.
+  - Every change goes to the platform audit log in the same transaction
+    (`blog.post.*`, `blog.author.*`, `blog.category.*`).
+- **Access** at `/api/platform/blog-access` (platform admins only): list,
+  grant `{email, role}`, revoke. A platform admin is always an editor. The
+  person needs a BookAIHub account first — a writer can sign up without
+  creating a studio. Phase 3 may want an invite-by-email flow instead.
+- **Preview links** `/blog/_preview/<token>`: valid 7 days, `no-store`,
+  `noindex`; the secret is derived from `JWT_ACCESS_SECRET`, so rotating that
+  kills open links.
+- **Images** `blog.media.ts`: JPEG/PNG/WebP up to 8 MB, stored as 800 and
+  1600 px WebP under a fixed blog owner id in the existing media storage;
+  public pages get a `srcset` through the new `imageSrcset` hook.
+- **Limit to know about:** the global `express.json` limit (100 kB) caps a
+  post body at roughly 15,000 words. Raise it for `/api/blog-admin` only if
+  the SEO team hits it.
+- **Tests:** `tests/blog/admin.test.ts` (30: permissions, validation,
+  conflicts, revisions, scheduling, redirects, preview, access, uploads).
+  Blog, marketing, platform, public, media and auth suites: 551/551.
+  Typecheck clean. **Checked end to end** against the dev API as the demo
+  owner: upload → draft → preview (noindex) → 404 before publish → publish →
+  200 → rename → 301 → stale save 409 → in the sitemap.

@@ -71,6 +71,15 @@ export function blogUrl(cfg: BlogConfig, path = ''): string {
   return `${cfg.baseUrl}${cfg.basePath}${path}`;
 }
 
+/**
+ * Uploaded images are stored with site-relative URLs (/public/_media/...).
+ * Social cards and structured data need absolute ones.
+ */
+export function absoluteUrl(cfg: BlogConfig, url: string | null): string | null {
+  if (!url) return null;
+  return url.startsWith('/') ? `${cfg.baseUrl}${url}` : url;
+}
+
 export function breadcrumbLd(items: { name: string; url: string }[]): unknown {
   return {
     '@context': 'https://schema.org',
@@ -85,7 +94,7 @@ export function breadcrumbLd(items: { name: string; url: string }[]): unknown {
 }
 
 export function postLd(cfg: BlogConfig, post: BlogPost, canonical: string): unknown {
-  const image = post.ogImageUrl ?? post.cover?.url ?? null;
+  const image = absoluteUrl(cfg, post.ogImageUrl ?? post.cover?.url ?? null);
   return {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',

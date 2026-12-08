@@ -1,12 +1,26 @@
+import { createHmac } from 'node:crypto';
+import { Router } from 'express';
+import { z } from 'zod';
 import { config } from '../../config';
 import { prisma } from '../../lib/prisma';
+import { AppError } from '../../lib/app-error';
+import { asyncHandler } from '../../lib/async-handler';
+import { authenticateOptional } from '../../middleware/authenticate';
+import { requirePlatformAdmin } from '../../middleware/require-platform-admin';
+import { notFound } from '../../middleware/not-found';
+import { rateLimit } from '../../middleware/rate-limit';
+import { validateBody, ValidationError } from '../../middleware/validate';
+import { findLiveGrant } from '../platform/platform.service';
+import { auditContext, recordPlatformAction, withAudit } from '../platform/audit.service';
 import { BRAND } from '../marketing/content';
 import { renderSiteShell, trialCtaHtml } from '../marketing/landing';
 import { recordView } from '../marketing/analytics';
-import { prismaBlogStore } from './adapters/prisma';
+import { prismaBlogAdminStore, prismaBlogStore } from './adapters/prisma';
 import { createBlogPublicRouter } from './core/public.router';
+import { createBlogAdminRouter, createBlogPreviewRouter } from './core/admin.router';
 import { blogSitemapEntries } from './core/feed';
-import type { BlogConfig } from './core/types';
+import type { BlogActor, BlogAdminConfig, BlogConfig } from './core/types';
+import { blogImageSrcset, listBlogImages, uploadBlogImage } from './blog.media';
 
 /**
  * BookAIHub's wiring of the portable blog (BLOG-PLAN.md).
@@ -63,6 +77,7 @@ export const blogConfig: BlogConfig = {
     }),
   publisher: { name: BRAND, logoUrl: `${config.PUBLIC_URL.replace(/\/$/, '')}/logo.svg` },
   onView: (path, referrer, source) => recordView(path, referrer, source),
+  imageSrcset: blogImageSrcset,
 };
 
 export const blogPublicRouter = createBlogPublicRouter(blogConfig);
@@ -70,3 +85,137 @@ export const blogPublicRouter = createBlogPublicRouter(blogConfig);
 export function blogSitemap(now = new Date()) {
   return blogSitemapEntries(blogConfig, blogConfig.store, now);
 }
+
+// --- Admin (Phase 2) ---------------------------------------------------------
+
+/**
+ * Who may use the blog editor: platform admins (as EDITOR) and anyone with a
+ * live blog_access grant. Checked against the database on every request, like
+ * requirePlatformAdmin, so revoking takes effect at once.
+ */
+export async function resolveBlogActor(userId: string, email: string): Promise<BlogActor | null> {
+  if (await findLiveGrant(userId)) return { userId, email, role: 'EDITOR' };
+  const grant = await prisma.blogAccess.findFirst({
+    where: { userId, revokedAt: null },
+    select: { role: true },
+  });
+  return grant ? { userId, email, role: grant.role } : null;
+}
+
+const TARGET_TYPE: Record<string, string> = {
+  post: 'blog_post',
+  author: 'blog_author',
+  category: 'blog_category',
+};
+
+export const blogAdminConfig: BlogAdminConfig = {
+  store: prismaBlogAdminStore(prisma, {
+    // Into the platform audit log, in the same transaction as the change.
+    audit: (tx, event) =>
+      recordPlatformAction(tx, {
+        actorUserId: event.actor.userId,
+        actorEmail: event.actor.email,
+        action: event.action,
+        targetType: TARGET_TYPE[event.action.split('.')[1]!] ?? 'blog',
+        targetId: event.targetId,
+        metadata: { role: event.actor.role, ...(event.metadata ?? {}) } as object,
+      }).then(() => undefined),
+  }),
+  resolveActor: async (req) => (req.auth ? resolveBlogActor(req.auth.userId, req.auth.email) : null),
+  error: (status, code, message, details) =>
+    details ? new ValidationError(message, details) : new AppError(message, status, code),
+  notFound,
+  media: { upload: uploadBlogImage, list: () => listBlogImages() },
+  // Derived, not configured: one fewer secret per box. A different label from
+  // every other use of JWT_ACCESS_SECRET, so a preview signature can never be
+  // replayed as anything else.
+  previewSecret: createHmac('sha256', config.JWT_ACCESS_SECRET).update('bookaihub-blog-preview-v1').digest('hex'),
+  previewTtlMs: 7 * 24 * 3600 * 1000,
+};
+
+/** /api/blog-admin — the editor's API. */
+export const blogAdminRouter = Router();
+blogAdminRouter.use(
+  rateLimit({ windowMs: 60_000, max: 600, name: 'blog-admin' }),
+  authenticateOptional,
+  createBlogAdminRouter(blogConfig, blogAdminConfig),
+);
+
+/** <basePath>/_preview/:token — mounted before the public blog router. */
+export const blogPreviewRouter = createBlogPreviewRouter(blogConfig, blogAdminConfig);
+
+// --- Granting access (platform admins only) ------------------------------------
+
+/**
+ * /api/platform/blog-access — who may write for the blog.
+ *
+ * The person must already have an account. Signing up needs no studio (the
+ * same path a new platform admin takes), so an SEO writer is never made to
+ * invent one.
+ */
+export const blogAccessRouter = Router();
+blogAccessRouter.use(authenticateOptional, requirePlatformAdmin);
+
+blogAccessRouter.get(
+  '/',
+  asyncHandler(async (_req, res) => {
+    const rows = await prisma.blogAccess.findMany({
+      where: { revokedAt: null },
+      select: { id: true, role: true, grantedAt: true, user: { select: { id: true, email: true, name: true } } },
+      orderBy: { grantedAt: 'asc' },
+    });
+    res.json({ items: rows });
+  }),
+);
+
+const grantBody = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  role: z.enum(['WRITER', 'EDITOR']),
+});
+
+blogAccessRouter.post(
+  '/',
+  validateBody(grantBody),
+  asyncHandler(async (req, res) => {
+    const { email, role } = req.body as z.infer<typeof grantBody>;
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, name: true } });
+    if (!user) {
+      throw AppError.notFound(`No account uses ${email}. Ask them to sign up first — no studio is needed.`, 'USER_NOT_FOUND');
+    }
+    const grant = await withAudit(
+      { ...auditContext(req), action: 'blog.access.grant', targetType: 'user', targetId: user.id },
+      async (tx, audit) => {
+        // Changing someone's role is revoke + grant, so the record shows both.
+        const live = await tx.blogAccess.findFirst({ where: { userId: user.id, revokedAt: null } });
+        if (live?.role === role) {
+          audit({ metadata: { email, role, unchanged: true } });
+          return live;
+        }
+        if (live) await tx.blogAccess.update({ where: { id: live.id }, data: { revokedAt: new Date() } });
+        audit({ metadata: { email, role, previousRole: live?.role ?? null } });
+        return tx.blogAccess.create({ data: { userId: user.id, role, grantedByUserId: req.auth!.userId } });
+      },
+    );
+    res.status(201).json({ grant: { id: grant.id, role: grant.role, grantedAt: grant.grantedAt, user } });
+  }),
+);
+
+blogAccessRouter.delete(
+  '/:userId',
+  asyncHandler(async (req, res) => {
+    const userId = String(req.params.userId);
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) throw AppError.notFound('No blog access for that user.', 'BLOG_ACCESS_NOT_FOUND');
+    const revoked = await withAudit(
+      { ...auditContext(req), action: 'blog.access.revoke', targetType: 'user', targetId: userId },
+      async (tx, audit) => {
+        const live = await tx.blogAccess.findFirst({ where: { userId, revokedAt: null } });
+        if (!live) return false;
+        await tx.blogAccess.update({ where: { id: live.id }, data: { revokedAt: new Date() } });
+        audit({ metadata: { role: live.role } });
+        return true;
+      },
+    );
+    if (!revoked) throw AppError.notFound('No blog access for that user.', 'BLOG_ACCESS_NOT_FOUND');
+    res.status(204).end();
+  }),
+);
