@@ -19,6 +19,7 @@
  * rebuilds. It never touches a studio it did not create.
  */
 import { PrismaClient, type BookingStatus } from '@prisma/client';
+import { buildBlogDemo } from './blog-demo';
 import { createSession } from '../src/scheduling/session.service';
 import { bookSeats } from '../src/scheduling/booking.service';
 import { hashPassword } from '../src/lib/password';
@@ -492,8 +493,12 @@ async function main() {
     });
   }
 
+  const blog = await buildBlogDemo(prisma);
+
   // eslint-disable-next-line no-console
   console.table(summary);
+  // eslint-disable-next-line no-console
+  console.log(`\nBlog: ${blog.posts} demo posts (${blog.published} public) at /blog`);
   // eslint-disable-next-line no-console
   console.log(`\nEvery owner signs in with:  ${PASSWORD}`);
   for (const spec of STUDIOS) {

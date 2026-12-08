@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { config } from '../../config';
-import { prisma } from '../../lib/prisma';
-import { logger } from '../../lib/logger';
 import { asyncHandler } from '../../lib/async-handler';
 import { rateLimit } from '../../middleware/rate-limit';
 import { ALL_PAGES, type Page } from './content';
 import { VERTICAL_BY_SLUG } from './verticals';
 import { renderRobots, renderSitemap } from './render';
+import { recordView } from './analytics';
+import { prisma } from '../../lib/prisma';
+import { blogSitemap } from '../blog/blog.wiring';
+import { FAVICON_HREF } from './brand-logo';
 import { renderDocumentPage, renderLanding, renderSupportPage } from './landing';
 import { LEGAL_PAGES } from './legal';
 import { SUPPORT } from './support';
@@ -22,50 +24,6 @@ const SITE_PAGES: Page[] = [...ALL_PAGES, ...LEGAL_PAGES, SUPPORT];
 
 const BY_SLUG = new Map<string, Page>(SITE_PAGES.map((page) => [page.slug, page]));
 
-/**
- * Records a page view as an aggregate counter.
- *
- * No cookie, no identifier, nothing that can be tied back to a person — only
- * "this path was viewed N times on this day, from this referring host". That
- * is enough to tell which content works, and it is why the site needs no
- * consent banner.
- *
- * Fire-and-forget: an analytics write must never delay or fail a page.
- */
-function recordView(path: string, referrer: string | undefined, source?: string) {
-  const day = new Date().toISOString().slice(0, 10);
-
-  // Empty string, never null — see the schema comment. A nullable column in
-  // the unique index would make every direct visit its own row.
-  let referrerHost = '';
-  if (referrer) {
-    try {
-      // Host only. A full referrer can carry a search query or a private
-      // page title, neither of which we have any business storing.
-      referrerHost = new URL(referrer).hostname;
-    } catch {
-      referrerHost = '';
-    }
-  }
-
-  void prisma.marketingEvent
-    .upsert({
-      where: {
-        day_path_referrerHost_source: {
-          day,
-          path,
-          referrerHost,
-          source: source ?? '',
-        },
-      },
-      create: { day, path, referrerHost, source: source ?? '', views: 1 },
-      update: { views: { increment: 1 } },
-    })
-    .catch((err) => {
-      logger.debug({ err }, 'Analytics write failed');
-    });
-}
-
 // --- Machine-readable ------------------------------------------------------
 
 marketingRouter.get(
@@ -78,9 +36,19 @@ marketingRouter.get(
 marketingRouter.get(
   '/sitemap.xml',
   asyncHandler(async (_req, res) => {
-    res.type('application/xml').send(renderSitemap(SITE_PAGES));
+    res.type('application/xml').send(renderSitemap(SITE_PAGES, await blogSitemap()));
   }),
 );
+
+/**
+ * The brand mark as a real file, for places that need a URL rather than the
+ * inline data: favicon — the publisher logo in the blog's structured data.
+ */
+const LOGO_SVG = decodeURIComponent(FAVICON_HREF.slice(FAVICON_HREF.indexOf(',') + 1));
+marketingRouter.get('/logo.svg', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.type('image/svg+xml').send(LOGO_SVG);
+});
 
 /**
  * The dashboard, which lives somewhere else.

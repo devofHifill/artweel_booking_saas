@@ -2,6 +2,7 @@ import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import compression from 'compression';
 import { logger, requestLogger } from './lib/logger';
 import { healthRouter } from './modules/health/health.route';
 import { authRouter } from './modules/auth/auth.route';
@@ -13,6 +14,12 @@ import { allowEmbedding, embedRouter } from './modules/public/embed';
 import { mediaPublic } from './modules/media/media.route';
 import { webhookRouter } from './modules/payments/webhook.route';
 import { marketingRouter } from './modules/marketing/marketing.route';
+import {
+  blogAccessRouter,
+  blogAdminRouter,
+  blogPreviewRouter,
+  blogPublicRouter,
+} from './modules/blog/blog.wiring';
 import { inboundRouter } from './modules/notifications/inbound.route';
 import {
   calendarCallbackRouter,
@@ -49,12 +56,19 @@ export function createApp() {
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           imgSrc: ["'self'", 'data:', 'https:'],
           connectSrc: ["'self'"],
+          // Blog posts may embed YouTube (blog/core/sanitize.ts allows
+          // nothing else). Without this, frame-src falls back to 'self'.
+          frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://www.youtube.com'],
           frameAncestors: ["'self'"],
         },
       },
     }),
   );
   app.use(cors());
+  // Gzip text responses. Neither Traefik box compresses, and the landing and
+  // blog pages inline ~140 KB of CSS and JS: 182 KB a post becomes ~44 KB.
+  // Images are already compressed and the default filter skips them.
+  app.use(compression());
 
   /**
    * Webhooks are mounted BEFORE the JSON parser, deliberately.
@@ -91,7 +105,9 @@ export function createApp() {
    * capability that does reach inside one studio is a support session, and that
    * keeps the choke point. Answers 404 to everyone without a live grant.
    */
+  app.use('/api/platform/blog-access', blogAccessRouter);
   app.use('/api/platform', platformRouter);
+  app.use('/api/blog-admin', blogAdminRouter);
   // Unauthenticated, rate limited, and the only surface a stranger can reach.
   /**
    * The booking page, and the only thing in this app that may be framed.
@@ -142,6 +158,10 @@ export function createApp() {
    * it after the API and the booking pages means it can never shadow them
    * even if a future page slug collides.
    */
+  // The blog, before the marketing site: /blog/* is all its own, and
+  // anything it does not have falls through to the same 404 page.
+  app.use(blogPreviewRouter);
+  app.use(blogPublicRouter);
   app.use(marketingRouter);
 
   app.use(notFound);

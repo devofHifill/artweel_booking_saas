@@ -21,7 +21,7 @@ export const mediaRouter = Router({ mergeParams: true });
  * photo is megabytes. busboy streams, and stops counting at the limit, so a
  * 2 GB upload costs us 8 MB of memory, not 2 GB.
  */
-function readOneFile(req: Request): Promise<{ file: Buffer; fields: Record<string, string> }> {
+export function readOneFile(req: Request): Promise<{ file: Buffer; fields: Record<string, string> }> {
   return new Promise((resolve, reject) => {
     let parser: busboy.Busboy;
     try {

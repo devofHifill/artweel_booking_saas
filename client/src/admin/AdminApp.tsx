@@ -8,6 +8,7 @@ import StudioDetail from './StudioDetail';
 import Health from './Health';
 import Audit from './Audit';
 import Users from './Users';
+import BlogTeam from './BlogTeam';
 import {
   PlatformActivities,
   PlatformBookings,
@@ -199,6 +200,12 @@ export default function AdminApp() {
               Audit Log
             </NavLink>
 
+            <p className="nav-group">Marketing</p>
+            <NavLink to="/admin/blog-team">
+              <Icon name="edit" />
+              Blog team
+            </NavLink>
+
             {/* Same label and icon as the studio sidebar's, so it reads as
                 the same place; the guides behind it are the platform's own. */}
             <NavLink to="/admin/help">
@@ -274,6 +281,7 @@ export default function AdminApp() {
         <Route path="/admin/webhooks" element={<PlatformWebhooks />} />
         <Route path="/admin/health" element={<Health />} />
         <Route path="/admin/audit" element={<Audit />} />
+        <Route path="/admin/blog-team" element={<BlogTeam />} />
         <Route path="/admin/help" element={<PlatformHelp />} />
         <Route path="/admin/help/guides/:slug" element={<PlatformGuide />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />

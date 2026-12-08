@@ -4,7 +4,16 @@ import { ApiError } from '../lib/api';
 import { AuthField, AuthLayout, AuthSubmit } from '../components/AuthLayout';
 import ForgotPassword from './ForgotPassword';
 
-export default function Login({ onSwitch }: { onSwitch?: () => void }) {
+export default function Login({
+  onSwitch,
+  intro = 'Pick up where the studio left off.',
+  switchLabel = 'Start your studio',
+}: {
+  onSwitch?: () => void;
+  /** The blog editor's sign-in says what it is for and offers a writer account instead. */
+  intro?: string;
+  switchLabel?: string;
+}) {
   const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -39,8 +48,8 @@ export default function Login({ onSwitch }: { onSwitch?: () => void }) {
   return (
     <AuthLayout
       title="Sign in"
-      intro="Pick up where the studio left off."
-      switchLabel="Start your studio"
+      intro={intro}
+      switchLabel={switchLabel}
       onSwitch={onSwitch}
     >
       <form className="auth-form" onSubmit={submit}>
