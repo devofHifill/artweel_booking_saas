@@ -407,3 +407,43 @@ CHANGELOG.md, `scripts/sync.py`). BookAIHub carries `server/src/modules/blog/VER
   `check` exits 1 on drift. Both copies are in step at 1.0.0.
 - Not timed: the integration ran alongside other work in one session, so
   there is no honest "minutes to integrate" figure.
+
+## Phase 6 — as built (2026-12-08)
+
+- **Straight to live, not via staging.** Staging (artweel.fillforge.cloud) was
+  found still on PR #23 (`1f2631b`, September): 72 merged PRs and 8
+  migrations behind `main`, because releases since have gone straight to
+  live. Catching it up would have been a large deploy of its own, so the blog
+  went to live directly, by decision. Staging still needs that catch-up
+  before it can be the rehearsal the plan assumed.
+- **One PR, five commits:** #95 (`feat/blog-phase-1`), one commit per phase,
+  merged as `8d6dbd2`. No CI on the repository; the checks were blog tests
+  84/84, server and client typecheck, client build. The full suite was
+  stopped after 90 minutes on a slow local database (wslrelay holding
+  127.0.0.1:15432) and was not completed on this branch.
+- **Deployed** with `deploy/deploy.sh` on the live box, detached
+  (`setsid nohup`, log `/root/deploy-blog-20261208-131031.log`). Backups
+  first: `db-20261208-131031.sql.gz` (196 KB) and
+  `media-20261208-131031.tar.gz` (76 KB). Live went from `7beeebe` (#94) to
+  `8d6dbd2`, so the blog was the only change. Migrations
+  `20261208120000_blog` and `20261209120000_blog_access` applied; health
+  check passed.
+- **Checked on live:** `/blog` 200 with canonical and the default share
+  image, "Blog" in the header, `/blog` in the sitemap, `feed.xml` and
+  `/blog/_og/default.jpg` 200, an unknown post 404. Gzip on: `/` 52 KB (was
+  224 KB), `/blog` 41 KB. `app.bookaihub.com/blog-editor` loads and
+  `/api/blog-admin/me` answers 404 without a login. The blog has no posts
+  yet; the demo posts only ever existed locally.
+
+**Still to do**
+
+- Grant the SEO team access on Admin → Blog team (WRITER or EDITOR). They
+  sign up at `app.bookaihub.com/blog-editor`; no studio is needed.
+- Once the first post is live: Google's Rich Results test and a
+  Lighthouse/PageSpeed run on it (performance couldn't be measured locally),
+  and submit the sitemap in Search Console.
+- Catch staging up to `main` (72 PRs, 10 migrations) before relying on it.
+- The server answers 500, not 404, for `/api/organizations/null/...`
+  (from Phase 3).
+- The landing footer's `--muted` text is under 4.5:1 contrast; the blog
+  fixed its own, a site-wide change is a separate decision (Phase 4).
