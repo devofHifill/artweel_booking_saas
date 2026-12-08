@@ -310,3 +310,49 @@ empty blog shows "No posts here yet."
   sidebar.
 - **Tests:** blog 72/72; client typecheck and build clean. There are still no
   client tests (see HANDOFF.md); the walk-through above is the check.
+
+## Phase 4 — as built (2026-12-08)
+
+- **Lighthouse, locally:** SEO 100, accessibility 95–96, best practices
+  96–100 on a post, the index and an archive. **Performance could not be
+  measured here:** every trace fails with `NO_NAVSTART` (Lighthouse 12 and 13,
+  Chrome and Edge, any page, the landing included), which is this machine and
+  not the page. Measured instead with PerformanceObserver in the browser on the
+  test post: LCP 520 ms (the cover), CLS 0.0005, TTFB 39 ms. **Re-run
+  Lighthouse/PageSpeed on staging** once Phase 6 puts the blog there.
+- **Text compression was off everywhere, live included.** Neither Traefik box
+  gzips, so bookaihub.com `/` went out as 224 KB and a blog post as 182 KB (the
+  site shell's inline CSS is 115 KB of it). Fixed in the app: the
+  `compression` middleware in `app.ts`, so it travels with the code and needs
+  no change on either box. Now a post is 44 KB on the wire and the landing
+  52 KB; HTML, JSON, RSS and sitemaps are gzipped, images are left alone.
+- **Contrast:** the site's `--muted` (#7d818c) is 3.45–3.90:1 on the blog's
+  backgrounds, under the 4.5:1 minimum. The blog now uses #676b77 (4.71 on
+  #f3f1ec, 5.05 on #faf9f6, 5.32 on white) through `--blog-muted`. The landing
+  footer still uses the old value; the landing is final, so changing `--muted`
+  site-wide is a separate decision.
+- **YouTube embeds** render as a lite facade (thumbnail from i.ytimg.com, play
+  button, `watch?v=` link without JavaScript); one small inline script swaps in
+  the iframe on click. That saves roughly 1 MB of player per video on load.
+  Fixed on the way: every embed, Phase 1's too, failed with YouTube error 153,
+  because helmet's `Referrer-Policy: no-referrer` hid the origin YouTube now
+  requires. The iframe sets `referrerpolicy="strict-origin-when-cross-origin"`.
+- **Share images:** a post's og:image is now a 1200×630 JPEG cropped from the
+  cover or OG image (`/blog/_og/<id>.jpg`, made by sharp on first request,
+  kept in a small in-memory cache, `immutable`), with `og:image:width/height`;
+  the raw 1600 px webp was not reliably shown by every network. Pages without an
+  image of their own (index, categories, authors, tags, image-less posts) fall
+  back to a branded default, `server/src/modules/blog/assets/blog-og.jpg`,
+  through the new `defaultSocialImage` config. Both are hooks on `BlogConfig`
+  (`socialImage`, `defaultSocialImage`), so the core stays portable.
+- **Structured data** checked by hand on a post, the index, a category and an
+  author: BlogPosting, BreadcrumbList, FAQPage, Blog and ProfilePage are well
+  formed. Google shows FAQ rich results only for well-known government and
+  health sites now, so FAQPage helps other engines and AI answers, not Google's
+  snippet. The Rich Results test itself still needs a public URL: staging.
+- **Staging noindex confirmed** from outside: `artweel.fillforge.cloud` answers
+  `X-Robots-Tag: noindex, nofollow` on every path (from the `artweel-noindex`
+  Traefik middleware); bookaihub.com does not.
+- **Still open from Phase 3:** the server answers 500, not 404, for
+  `/api/organizations/null/...`.
+- **Tests:** blog 75/75; server typecheck clean.

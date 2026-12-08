@@ -17,6 +17,8 @@ export interface HeadInput {
   ogType: 'website' | 'article';
   image?: string | null;
   imageAlt?: string;
+  imageWidth?: number;
+  imageHeight?: number;
   publishedTime?: Date | null;
   modifiedTime?: Date | null;
   author?: string | null;
@@ -29,6 +31,11 @@ export interface HeadInput {
 }
 
 export function headTags(cfg: BlogConfig, h: HeadInput): string {
+  const fallback = cfg.defaultSocialImage;
+  if (!h.image && fallback) {
+    const url = absoluteUrl(cfg, fallback.url);
+    h = { ...h, image: url, imageWidth: fallback.width, imageHeight: fallback.height, imageAlt: fallback.alt };
+  }
   const tags: string[] = [
     `<title>${escapeHtml(h.title)}</title>`,
     `<meta name="description" content="${escapeHtml(h.description)}">`,
@@ -50,6 +57,12 @@ export function headTags(cfg: BlogConfig, h: HeadInput): string {
       `<meta property="og:image" content="${escapeHtml(h.image)}">`,
       `<meta name="twitter:image" content="${escapeHtml(h.image)}">`,
     );
+    if (h.imageWidth && h.imageHeight) {
+      tags.push(
+        `<meta property="og:image:width" content="${h.imageWidth}">`,
+        `<meta property="og:image:height" content="${h.imageHeight}">`,
+      );
+    }
     if (h.imageAlt) tags.push(`<meta property="og:image:alt" content="${escapeHtml(h.imageAlt)}">`);
   }
   if (h.ogType === 'article') {

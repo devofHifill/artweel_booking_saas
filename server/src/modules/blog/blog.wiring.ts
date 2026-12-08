@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../../config';
@@ -20,7 +22,7 @@ import { createBlogPublicRouter } from './core/public.router';
 import { createBlogAdminRouter, createBlogPreviewRouter } from './core/admin.router';
 import { blogSitemapEntries } from './core/feed';
 import type { BlogActor, BlogAdminConfig, BlogConfig } from './core/types';
-import { blogImageSrcset, listBlogImages, uploadBlogImage } from './blog.media';
+import { blogImageSrcset, blogSocialImage, blogSocialImageFile, listBlogImages, uploadBlogImage } from './blog.media';
 
 /**
  * BookAIHub's wiring of the portable blog (BLOG-PLAN.md).
@@ -34,7 +36,7 @@ import { blogImageSrcset, listBlogImages, uploadBlogImage } from './blog.media';
 /** BookAIHub's design tokens → the blog's variables, plus the CTA box. */
 const HOST_CSS = `
 .blog{
-  --blog-ink:var(--ink);--blog-body:var(--body);--blog-muted:var(--muted);
+  --blog-ink:var(--ink);--blog-body:var(--body);/* The site's --muted (#7d818c) is under 4.5:1 on the cards; the blog's small meta text needs more. */--blog-muted:#676b77;
   --blog-line:var(--line-2);--blog-accent:var(--accent);--blog-accent-ink:var(--accent-ink);
   --blog-accent-soft:var(--accent-soft);--blog-surface:#fff;--blog-soft:#f3f1ec;
   --blog-mono:var(--mono);--blog-radius:22px;--blog-max:1200px
@@ -78,9 +80,30 @@ export const blogConfig: BlogConfig = {
   publisher: { name: BRAND, logoUrl: `${config.PUBLIC_URL.replace(/\/$/, '')}/logo.svg` },
   onView: (path, referrer, source) => recordView(path, referrer, source),
   imageSrcset: blogImageSrcset,
+  socialImage: blogSocialImage,
+  defaultSocialImage: { url: '/blog/_og/default.jpg', width: 1200, height: 630, alt: 'The BookAIHub blog' },
 };
 
-export const blogPublicRouter = createBlogPublicRouter(blogConfig);
+/** The public blog, plus the social share images (before `/:slug` would claim them). */
+// Committed with the source; the runtime image copies src/, so it resolves from the app root.
+let defaultOg: Buffer | null = null;
+const defaultOgJpeg = () =>
+  (defaultOg ??= readFileSync(path.join(process.cwd(), 'src/modules/blog/assets/blog-og.jpg')));
+
+export const blogPublicRouter = Router()
+  .get('/blog/_og/default.jpg', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=86400').type('jpeg').send(defaultOgJpeg());
+  })
+  .get(
+    '/blog/_og/:file',
+    asyncHandler(async (req, res, next) => {
+      const m = /^([0-9a-f-]{36})\.jpg$/.exec(String(req.params.file));
+      const jpeg = m?.[1] ? await blogSocialImageFile(m[1]) : null;
+      if (!jpeg) return notFound(req, res, next);
+      res.set('Cache-Control', 'public, max-age=31536000, immutable').type('jpeg').send(jpeg);
+    }),
+  )
+  .use(createBlogPublicRouter(blogConfig));
 
 export function blogSitemap(now = new Date()) {
   return blogSitemapEntries(blogConfig, blogConfig.store, now);

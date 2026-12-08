@@ -11,7 +11,7 @@ export const BLOG_CSS = `
 .blog{
   --b-ink:var(--blog-ink,#111318);
   --b-body:var(--blog-body,#3d424d);
-  --b-muted:var(--blog-muted,#6b7080);
+  --b-muted:var(--blog-muted,#676b77); /* 4.7:1 on #f3f1ec, 5.3:1 on white */
   --b-line:var(--blog-line,rgba(17,19,24,.1));
   --b-accent:var(--blog-accent,#ef5a24);
   --b-accent-ink:var(--blog-accent-ink,#c2410c);
@@ -112,6 +112,12 @@ export const BLOG_CSS = `
 .blog-table tr:last-child td{border-bottom:0}
 .blog-embed{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:16px;background:#000}
 .blog-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.blog-yt a{position:absolute;inset:0;display:block}
+.blog-yt img{width:100%;height:100%;object-fit:cover;opacity:.92;transition:opacity .2s}
+.blog-yt a:hover img,.blog-yt a:focus-visible img{opacity:1}
+.blog-yt-btn{position:absolute;left:50%;top:50%;width:72px;height:50px;margin:-25px 0 0 -36px;border-radius:14px;background:rgba(15,15,15,.82);transition:background .2s}
+.blog-yt-btn::after{content:"";position:absolute;left:29px;top:15px;border-style:solid;border-width:10px 0 10px 18px;border-color:transparent transparent transparent #fff}
+.blog-yt a:hover .blog-yt-btn,.blog-yt a:focus-visible .blog-yt-btn{background:#f00}
 .blog-cta-inline{margin:36px 0;padding:28px;border-radius:var(--b-radius);background:var(--b-soft);box-shadow:0 0 0 1px var(--b-line)}
 .blog-faq{margin-top:56px}
 .blog-faq h2{margin:0 0 18px;font-size:clamp(24px,2.3vw,30px);font-weight:600;letter-spacing:-.025em;color:var(--b-ink)}

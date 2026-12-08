@@ -143,12 +143,37 @@ export function processBody(cfg: BlogConfig, html: string): { html: string; toc:
 
   out = out
     .replace(/<table>/g, '<div class="blog-table"><table>')
-    .replace(/<\/table>/g, '</table></div>')
-    .replace(/<iframe /g, '<div class="blog-embed"><iframe loading="lazy" ')
-    .replace(/<\/iframe>/g, '</iframe></div>');
+    .replace(/<\/table>/g, '</table></div>');
+
+  // YouTube as a click-to-play thumbnail. The real player (≈1 MB of script and
+  // a third-party cookie, even on youtube-nocookie) loads only when a reader
+  // asks for it. Without JavaScript the link simply opens the video on YouTube.
+  let videos = 0;
+  out = out.replace(/<iframe\b([^>]*)>\s*<\/iframe>/g, (_m, attrs: string) => {
+    const id = /src="https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{6,20})/.exec(attrs)?.[1];
+    if (!id) return '';
+    videos++;
+    const title = /title="([^"]*)"/.exec(attrs)?.[1] || 'YouTube video';
+    return (
+      `<div class="blog-embed blog-yt"><a href="https://www.youtube.com/watch?v=${id}" data-yt="${id}" aria-label="Play video: ${title}">` +
+      `<img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy" decoding="async">` +
+      `<span class="blog-yt-btn" aria-hidden="true"></span></a></div>`
+    );
+  });
+  if (videos) out += YT_SCRIPT;
 
   return { html: out, toc };
 }
+
+/** Swaps a clicked thumbnail for the player. Ids are validated above, so no escaping is needed. */
+const YT_SCRIPT =
+  '<script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-yt]");' +
+  'if(!a)return;e.preventDefault();var f=document.createElement("iframe");' +
+  'f.src="https://www.youtube-nocookie.com/embed/"+a.getAttribute("data-yt")+"?autoplay=1";' +
+  'f.title=a.getAttribute("aria-label").replace(/^Play video: /,"");f.allow="autoplay; encrypted-media; picture-in-picture";' +
+  // YouTube refuses to play (error 153) without a Referer, and the site's
+  // Referrer-Policy is no-referrer, so the player gets its own policy.
+  'f.referrerPolicy="strict-origin-when-cross-origin";f.allowFullscreen=true;a.parentNode.replaceChild(f,a);f.focus()});</script>';
 
 // --- Pages -------------------------------------------------------------------
 
@@ -288,7 +313,9 @@ export function renderPost(
   const canonical = post.canonicalUrl || blogUrl(cfg, `/${post.slug}`);
   const { html, toc } = processBody(cfg, post.contentHtml);
   const withToc = toc.length >= 3;
-  const image = absoluteUrl(cfg, post.ogImageUrl ?? post.cover?.url ?? null);
+  const rawImage = post.ogImageUrl ?? post.cover?.url ?? null;
+  const social = rawImage ? (cfg.socialImage?.(rawImage) ?? null) : null;
+  const image = absoluteUrl(cfg, social?.url ?? rawImage);
 
   const jsonLd: unknown[] = [
     postLd(cfg, post, canonical),
@@ -308,7 +335,10 @@ export function renderPost(
     index: !post.noindex && !opts.preview,
     ogType: 'article',
     image,
-    imageAlt: post.cover?.alt,
+    imageWidth: social?.width,
+    imageHeight: social?.height,
+    // The cover's alt text describes the cover, not a separate share image.
+    imageAlt: post.ogImageUrl ? undefined : post.cover?.alt,
     publishedTime: post.publishedAt,
     modifiedTime: post.updatedAt,
     author: post.author?.name ?? null,

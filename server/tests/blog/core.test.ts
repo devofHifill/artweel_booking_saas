@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sanitizePostHtml } from '../../src/modules/blog/core/sanitize';
 import { isValidSlug, readingMinutes, slugify, truncate } from '../../src/modules/blog/core/text';
 import { processBody } from '../../src/modules/blog/core/render';
+import { headTags } from '../../src/modules/blog/core/seo';
 import type { BlogConfig } from '../../src/modules/blog/core/types';
 
 /**
@@ -105,11 +106,46 @@ describe('processBody', () => {
       '<table><tr><td>1</td></tr></table><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"></iframe>',
     );
     expect(html).toMatch(/^<div class="blog-table"><table>/);
-    expect(html).toContain('<div class="blog-embed"><iframe loading="lazy" ');
+    expect(html).toContain('<div class="blog-embed blog-yt">');
+  });
+
+  it('shows YouTube as a thumbnail that loads the player only on click', () => {
+    const { html } = processBody(cfg, '<p>x</p><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" title="How to centre clay"></iframe>');
+    expect(html).not.toContain('<iframe');
+    expect(html).toContain('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"');
+    expect(html).toContain('src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"');
+    expect(html).toContain('aria-label="Play video: How to centre clay"');
+    expect(html.match(/<script>/g)).toHaveLength(1);
+    expect(processBody(cfg, '<p>no video</p>').html).not.toContain('<script>');
   });
 
   it('sanitises again at render, whatever is stored', () => {
     const { html } = processBody(cfg, '<p>ok</p><script>alert(1)</script>');
     expect(html).toBe('<p>ok</p>');
+  });
+});
+
+describe('headTags', () => {
+  const cfg = {
+    baseUrl: 'https://example.com',
+    siteName: 'Example',
+    blogTitle: 'The blog',
+    locale: 'en-US',
+    defaultSocialImage: { url: '/blog/_og/default.jpg', width: 1200, height: 630, alt: 'The blog' },
+  } as unknown as BlogConfig;
+  const base = { title: 'T', description: 'D', canonical: 'https://example.com/blog', index: true, ogType: 'website' as const, rssUrl: '/feed.xml', jsonLd: [] };
+
+  it('falls back to the default share image, absolute and sized', () => {
+    const head = headTags(cfg, base);
+    expect(head).toContain('<meta property="og:image" content="https://example.com/blog/_og/default.jpg">');
+    expect(head).toContain('<meta property="og:image:width" content="1200">');
+    expect(head).toContain('<meta property="og:image:alt" content="The blog">');
+    expect(head).toContain('<meta name="twitter:card" content="summary_large_image">');
+  });
+
+  it("keeps a page's own image", () => {
+    const head = headTags(cfg, { ...base, image: 'https://cdn.example.com/a.jpg' });
+    expect(head).toContain('content="https://cdn.example.com/a.jpg"');
+    expect(head).not.toContain('default.jpg');
   });
 });

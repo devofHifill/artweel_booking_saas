@@ -2,6 +2,7 @@ import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import compression from 'compression';
 import { logger, requestLogger } from './lib/logger';
 import { healthRouter } from './modules/health/health.route';
 import { authRouter } from './modules/auth/auth.route';
@@ -64,6 +65,10 @@ export function createApp() {
     }),
   );
   app.use(cors());
+  // Gzip text responses. Neither Traefik box compresses, and the landing and
+  // blog pages inline ~140 KB of CSS and JS: 182 KB a post becomes ~44 KB.
+  // Images are already compressed and the default filter skips them.
+  app.use(compression());
 
   /**
    * Webhooks are mounted BEFORE the JSON parser, deliberately.

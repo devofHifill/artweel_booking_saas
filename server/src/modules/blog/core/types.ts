@@ -155,6 +155,13 @@ export interface BlogConfig {
   now?: () => Date;
   /** Responsive `srcset` for an image URL the host stores, or null. */
   imageSrcset?: (url: string) => string | null;
+  /**
+   * The image to give social networks for a post's image URL: ideally a
+   * 1200x630 JPEG (some networks still skip WebP). Null = use the URL as is.
+   */
+  socialImage?: (url: string) => { url: string; width: number; height: number } | null;
+  /** The share image for pages with none of their own: the index, archives, image-less posts. */
+  defaultSocialImage?: { url: string; width: number; height: number; alt: string };
 }
 
 // --- Admin (Phase 2) ---------------------------------------------------------

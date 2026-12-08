@@ -90,3 +90,45 @@ export function blogImageSrcset(url: string): string | null {
   const m = url.match(/^(\/public\/_media\/org\/[0-9a-f-]{36}\/[0-9a-f-]{36})-1600\.webp$/);
   return m ? `${m[1]}-800.webp 800w, ${m[1]}-1600.webp 1600w` : null;
 }
+
+// --- Social share image (Phase 4) ----------------------------------------------
+
+const OG_WIDTH = 1200;
+const OG_HEIGHT = 630;
+
+/**
+ * For an image uploaded here: a 1200x630 JPEG rendition at /blog/_og/<id>.jpg.
+ * Social networks want that shape, and some (LinkedIn) still skip WebP.
+ */
+export function blogSocialImage(url: string): { url: string; width: number; height: number } | null {
+  const m = url.match(new RegExp(`^/public/_media/org/${BLOG_MEDIA_OWNER}/([0-9a-f-]{36})-1600\\.webp$`));
+  return m ? { url: `/blog/_og/${m[1]}.jpg`, width: OG_WIDTH, height: OG_HEIGHT } : null;
+}
+
+/**
+ * Made on request from the stored 1600px WebP. Not written to disk: media
+ * storage only takes WebP names, and crawlers fetch these rarely — the
+ * response is cached for a year and the last few are kept in memory.
+ */
+const ogCache = new Map<string, Buffer>();
+const OG_CACHE_MAX = 32;
+
+export async function blogSocialImageFile(id: string, storage: MediaStorage = mediaStorage): Promise<Buffer | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const hit = ogCache.get(id);
+  if (hit) return hit;
+  let source: Buffer;
+  try {
+    source = await fs.readFile(path.join(storage.root, 'org', BLOG_MEDIA_OWNER, `${id}-1600.webp`));
+  } catch {
+    return null;
+  }
+  const out = await sharp(source)
+    .resize(OG_WIDTH, OG_HEIGHT, { fit: 'cover', position: sharp.strategy.attention })
+    .flatten({ background: '#ffffff' })
+    .jpeg({ quality: 82, mozjpeg: true })
+    .toBuffer();
+  if (ogCache.size >= OG_CACHE_MAX) ogCache.delete(ogCache.keys().next().value!);
+  ogCache.set(id, out);
+  return out;
+}

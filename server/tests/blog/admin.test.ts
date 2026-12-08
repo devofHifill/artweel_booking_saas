@@ -379,13 +379,18 @@ describe('images', () => {
     expect(res.status).toBe(400);
   });
 
-  it('a cover from the library is rendered with a srcset and an absolute og:image', async () => {
+  it('a cover from the library is rendered with a srcset and a 1200×630 JPEG og:image', async () => {
     const png = await sharp({ create: { width: 1800, height: 900, channels: 3, background: '#333' } }).png().toBuffer();
     const img = (await request(app).post('/api/blog-admin/media').set(editor).attach('file', png, 'c.png')).body.image;
     const post = await draft(writer, { cover: { url: img.url, alt: 'A kiln', width: img.width, height: img.height } });
     await api(editor).post(`/posts/${post.id}/publish`);
     const page = await request(app).get(`/blog/${post.slug}`);
     expect(page.text).toContain('srcset="');
-    expect(page.text).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+-1600\.webp">/);
+    const og = /<meta property="og:image" content="https?:\/\/[^/"]+(\/blog\/_og\/[0-9a-f-]{36}\.jpg)">/.exec(page.text);
+    expect(og).not.toBeNull();
+    expect(page.text).toContain('<meta property="og:image:width" content="1200">');
+    const jpeg = await request(app).get(og![1]!);
+    expect(jpeg.status).toBe(200);
+    expect(jpeg.headers['content-type']).toContain('image/jpeg');
   });
 });
