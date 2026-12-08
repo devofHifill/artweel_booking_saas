@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from './api';
-import { useOrgBase } from './auth';
+import { useAuth, useOrgBase } from './auth';
 
 /**
  * The numbers and warnings the chrome renders.
@@ -46,10 +46,14 @@ const EMPTY: ShellSummary = {
 
 export function useShellSummary(): ShellSummary {
   const base = useOrgBase();
+  const { activeOrgId } = useAuth();
   const location = useLocation();
   const [summary, setSummary] = useState<ShellSummary>(EMPTY);
 
   const load = useCallback(async () => {
+    // No studio (a platform operator, a blog writer): there is no summary to
+    // ask for, and /organizations/null/... only produces a server error.
+    if (!activeOrgId) return;
     try {
       setSummary(await api.get<ShellSummary>(`${base}/shell/summary`));
     } catch {
@@ -62,7 +66,7 @@ export function useShellSummary(): ShellSummary {
         outcome than a slightly stale badge.
       */
     }
-  }, [base]);
+  }, [base, activeOrgId]);
 
   useEffect(() => {
     void load();

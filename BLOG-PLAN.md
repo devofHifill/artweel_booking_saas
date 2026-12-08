@@ -2,9 +2,9 @@
 
 **Status:** plan written 2026-12-08; all seven **[DECIDE]** defaults accepted
 by Suren the same day. **Phase 1 built 2026-12-08** on branch
-`feat/blog-phase-1` and committed; **Phase 2 built 2026-12-08** on the same
-branch (not yet committed). Nothing deployed — see the "as built" sections at
-the end.
+`feat/blog-phase-1` and committed; **Phase 2** committed on the same branch;
+**Phase 3 built 2026-12-08** (not yet committed). Nothing deployed — see the
+"as built" sections at the end.
 
 ## Goal
 
@@ -260,3 +260,53 @@ empty blog shows "No posts here yet."
   Typecheck clean. **Checked end to end** against the dev API as the demo
   owner: upload → draft → preview (noindex) → 404 before publish → publish →
   200 → rename → 301 → stale save 409 → in the sitemap.
+
+## Phase 3 — as built (2026-12-08)
+
+- **Where:** the dashboard at **`/blog-editor`**, its own shell like `/admin`
+  (`client/src/blog/`), branched in `App.tsx` before the studio checks so
+  writers with no studio get in. Lazy-loaded: TipTap is a separate ~520 kB
+  chunk, so studio owners don't download it (main bundle stays ~744 kB).
+- **Screens:** post list (status tabs, search, category/author filters);
+  editor; authors; categories (editors only). **Blog team** page in the
+  platform admin (`/admin/blog-team`) to grant/revoke Writer/Editor.
+- **Editor** (TipTap 3): H2–H4, bold/italic/underline, links (with a
+  nofollow option), lists, quote, divider, images (alt text required at
+  insert; "Alt text" button to edit), YouTube (any YouTube URL → the
+  youtube-nocookie embed), tables (row/column tools), CTA blocks (picked from
+  the host's `ctaBlocks`). Stored HTML parses back losslessly (CTA `<hr
+  data-cta>`, bare YouTube `<iframe>`).
+- **Side panel:** publishing (publish now / schedule / unpublish / archive /
+  delete, editor-only), address (locked once public; changing it asks first
+  and says a 301 will be added), excerpt, author, category, tags, cover image;
+  **Search & sharing** (Google-style preview, SEO title and meta description
+  with length counters, focus-keyword checklist kept in the browser only,
+  social image, canonical, noindex); **FAQ**; revision history with restore.
+- **Saving:** drafts autosave every 20 s; a live post never autosaves (the
+  button says "Update live post"); Ctrl/Cmd+S; leave-page warning; a stale
+  save shows the conflict and offers to load the other person's version.
+- **Writers:** read-only view of anything not a draft; no publishing controls.
+  Signed out at `/blog-editor`, the sign-in offers **"Create a writer
+  account"** (no studio created). Signed in without a grant: "No blog access
+  yet — ask the BookAIHub team to add this email". This is instead of an
+  invite-by-email flow, which is still possible later.
+- **Server changes:** `/me` now returns `siteName` (for the search preview).
+  **Fix:** a revision restore always adds a new revision — before, a restore
+  within 10 minutes of your own save overwrote that save's revision, losing
+  the version restored away from (test added).
+- **Found on the way (pre-existing):** the dashboard asked for
+  `/api/organizations/null/shell/summary` for anyone with no studio (platform
+  operators too) and the server answered 500. The client now skips it; the
+  server should still answer 404 rather than 500 for a non-uuid org id.
+- **Walked in the browser** at 1366, 1440 and 375 px as the demo owner
+  (editor) and as a test writer: create, type, toolbar, link, CTA, table,
+  image upload, cover, tags, SEO, FAQ, save, preview (noindex bar),
+  publish (public 200), rename (old address 301), revisions restore,
+  categories add/delete, authors, Blog team grant, writer view, writer sign-up,
+  no-access screen. Fixed on the way: toolbar buttons remounting on every
+  keystroke, a focus loop between dialogs and the editor that hung the tab,
+  trailing empty paragraphs being saved, the post title clipping on phones,
+  tabs growing a scroll control, the sidebar email invisible on the dark
+  sidebar.
+- **Tests:** blog 72/72; client typecheck and build clean. There are still no
+  client tests (see HANDOFF.md); the walk-through above is the check.

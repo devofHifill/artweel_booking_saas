@@ -278,10 +278,28 @@ async function tagIds(tx: Tx, names: string[]): Promise<string[]> {
   return [...new Set(ids)];
 }
 
-async function writeRevision(tx: Tx, postId: string, title: string, contentHtml: string, actor: BlogActor, now: Date) {
+/**
+ * `separate`: always a new revision, never folded into the latest one. A
+ * restore uses it — folding would overwrite the version being restored away
+ * from, which is exactly the one someone may want back.
+ */
+async function writeRevision(
+  tx: Tx,
+  postId: string,
+  title: string,
+  contentHtml: string,
+  actor: BlogActor,
+  now: Date,
+  separate = false,
+) {
   const latest = await tx.blogRevision.findFirst({ where: { postId }, orderBy: { createdAt: 'desc' } });
   if (latest && latest.title === title && latest.contentHtml === contentHtml) return;
-  if (latest && latest.savedByUserId === actor.userId && now.getTime() - latest.createdAt.getTime() < REVISION_WINDOW_MS) {
+  if (
+    !separate &&
+    latest &&
+    latest.savedByUserId === actor.userId &&
+    now.getTime() - latest.createdAt.getTime() < REVISION_WINDOW_MS
+  ) {
     await tx.blogRevision.update({ where: { id: latest.id }, data: { title, contentHtml } });
     return;
   }
@@ -394,7 +412,7 @@ export function prismaBlogAdminStore(prisma: PrismaClient, opts: PrismaBlogAdmin
           });
         }
 
-        await writeRevision(tx, id, data.title, data.contentHtml, actor, new Date());
+        await writeRevision(tx, id, data.title, data.contentHtml, actor, new Date(), o.action === 'blog.post.restore_revision');
         await audit(tx, {
           actor,
           action: o.action ?? 'blog.post.update',

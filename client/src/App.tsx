@@ -50,6 +50,10 @@ import { GlobalSearch } from './components/GlobalSearch';
 import { AlertBell } from './components/AlertBell';
 import { useShellSummary } from './lib/useShellSummary';
 
+/* The blog editor carries TipTap; only blog writers should download it. */
+const BlogApp = lazy(() => import('./blog/BlogApp'));
+const WriterSignUp = lazy(() => import('./blog/WriterSignUp'));
+
 export default function App() {
   const { user, loading, signOut, memberships } = useAuth();
   const org = useActiveOrg();
@@ -125,6 +129,17 @@ export default function App() {
     // split screen with nothing around it.
     const flip = () => setShowSignUp((v) => !v);
 
+    // The blog editor's writers have no studio, so its signup makes none.
+    if (location.pathname.startsWith('/blog-editor')) {
+      return showSignUp ? (
+        <Suspense fallback={<div className="empty">Loading…</div>}>
+          <WriterSignUp onSignedUp={() => window.location.reload()} onSwitch={flip} />
+        </Suspense>
+      ) : (
+        <Login onSwitch={flip} intro="Sign in to write for the BookAIHub blog." switchLabel="Create a writer account" />
+      );
+    }
+
     return showSignUp ? (
       <SignUp onSignedUp={() => window.location.reload()} onSwitch={flip} />
     ) : (
@@ -151,6 +166,18 @@ export default function App() {
    */
   if (location.pathname.startsWith('/admin')) {
     return <AdminApp />;
+  }
+
+  /*
+    The blog editor, for the same reasons as /admin: its own shell, and its
+    writers usually belong to no studio. The server decides who gets in.
+  */
+  if (location.pathname.startsWith('/blog-editor')) {
+    return (
+      <Suspense fallback={<div className="empty">Loading…</div>}>
+        <BlogApp />
+      </Suspense>
+    );
   }
 
   if (memberships.length === 0) {

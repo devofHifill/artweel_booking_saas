@@ -288,6 +288,32 @@ describe('revisions', () => {
     expect(restored.status).toBe(200);
     expect(restored.body.post.contentHtml).toBe('<p>v3</p>');
   });
+
+  it('a restore inside the grouping window keeps the version it replaced', async () => {
+    const post = await draft(writer, { contentHtml: '<p>first</p>' });
+    const later = await api(writer).patch(`/posts/${post.id}`, { contentHtml: '<p>second</p>' });
+    expect(later.status).toBe(200);
+    // Both saves fold into one revision (same person, same 10 minutes).
+    let revs = (await api(writer).get(`/posts/${post.id}/revisions`)).body.items;
+    expect(revs).toHaveLength(1);
+
+    // Make an older revision to restore, by someone else.
+    await api(editor).patch(`/posts/${post.id}`, { contentHtml: '<p>editor</p>' });
+    await api(writer).patch(`/posts/${post.id}`, { contentHtml: '<p>third</p>' });
+    revs = (await api(writer).get(`/posts/${post.id}/revisions`)).body.items;
+    const editorRev = revs.find((r: { savedByEmail: string }) => r.savedByEmail !== 'writer@seo.test');
+
+    await api(writer).post(`/posts/${post.id}/revisions/${editorRev.id}/restore`);
+    const after = (await api(writer).get(`/posts/${post.id}/revisions`)).body.items;
+    expect(after).toHaveLength(revs.length + 1);
+    const bodies = await Promise.all(
+      after.map(async (r: { id: string }) => {
+        const res = await api(writer).post(`/posts/${post.id}/revisions/${r.id}/restore`);
+        return res.body.post.contentHtml;
+      }),
+    );
+    expect(bodies).toContain('<p>third</p>');
+  });
 });
 
 describe('preview links', () => {

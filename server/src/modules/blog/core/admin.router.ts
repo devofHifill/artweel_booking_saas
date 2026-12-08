@@ -232,7 +232,7 @@ export function createBlogAdminRouter(cfg: BlogConfig, admin: BlogAdminConfig): 
       res.json({
         role: actor.role,
         email: actor.email,
-        blog: { basePath: cfg.basePath, url: blogUrl(cfg), title: cfg.blogTitle },
+        blog: { basePath: cfg.basePath, url: blogUrl(cfg), title: cfg.blogTitle, siteName: cfg.siteName },
         ctaBlocks: Object.entries(cfg.ctaBlocks).map(([key, block]) => ({ key, label: block.label })),
       });
     }),
