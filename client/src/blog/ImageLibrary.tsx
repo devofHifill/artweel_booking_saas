@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiError } from '../lib/api';
-import { Modal } from '../components/layout';
+import { api, ApiError, Modal } from './host';
 import type { UploadedImage } from './types';
 
 /**

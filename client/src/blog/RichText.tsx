@@ -4,7 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
-import { Modal } from '../components/layout';
+import { Modal } from './host';
 import { ImageLibrary } from './ImageLibrary';
 
 /**

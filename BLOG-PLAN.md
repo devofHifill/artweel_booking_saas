@@ -356,3 +356,54 @@ empty blog shows "No posts here yet."
 - **Still open from Phase 3:** the server answers 500, not 404, for
   `/api/organizations/null/...`.
 - **Tests:** blog 75/75; server typecheck clean.
+
+## Phase 5 — as built (2026-12-08)
+
+The skill lives at `~/.claude/skills/fdg-blog/` (SKILL.md, VERSION 1.0.0,
+CHANGELOG.md, `scripts/sync.py`). BookAIHub carries `server/src/modules/blog/VERSION`.
+
+- **Mongoose adapter** (`server/blog/adapters/mongoose.ts` in the skill, not in
+  this repo, which has no Mongo): both stores, ObjectId ids. Two differences
+  from Prisma that come from MongoDB, both documented in the file: ids are
+  24-hex strings, and with no transactions on a standalone mongod the audit
+  hook runs right after each write instead of inside it.
+- **A second contract, for the write side.** `store-contract.ts` only covered
+  what readers see. `tests/blog/admin-store-contract.ts` covers the editor's
+  store: create with relations, malformed and unknown ids, stale saves,
+  rename redirects and renaming back, revision folding and restores,
+  scheduling, search and paging, delete cascades, author/category counts
+  and deletes. It builds its data through the store itself, so an adapter
+  brings only a reset. Prisma runs it in `prisma-admin-store.test.ts`;
+  Mongoose passes both contracts (19 tests) against a real mongod. Planting
+  two bugs in the adapter (no cascade on delete, no un-linking of a deleted
+  author) made the contract fail, as it should.
+- **The editor is portable now.** It had about 15 imports from the
+  dashboard's UI kit. They all go through one file,
+  `client/src/blog/host.tsx`; the other blog files import nothing else from
+  the app. `WriterSignUp.tsx` stays BookAIHub's own. Walked in the browser
+  after the change: list, sidebar, editor, Authors.
+- **Proof on a scaffolded app** (`scratch/blog-proof`, from
+  fdg-saas-scaffold: Express + Mongoose, plain ESM JavaScript, Vite + Tailwind).
+  Integrated from the skill: core, Mongoose adapter, `media-disk.ts`, a
+  wiring file, the editor plus a self-contained `host.tsx`/`host.css`. Walked
+  end to end: sign in, create a category, write a post with a heading,
+  excerpt, tag and uploaded cover, autosave, publish; the post, category,
+  tag, feed and sitemap all serve it from Mongo; a writer can draft but gets
+  403 on publish; an outsider gets 404. What the proof found, all fixed and
+  written into SKILL.md's traps:
+  - the core CSS assumed the host sets `box-sizing: border-box` (BookAIHub's
+    landing does, the scaffold doesn't): every blog page scrolled sideways.
+    `core/style.ts` now sets it for `.blog`, here too;
+  - `--blog-accent-ink` reads as "text on the accent" and was set to white,
+    hiding the category labels; the tokens are now documented in style.ts;
+  - ESM runs imports before the host's `dotenv.config()`, so the wiring
+    read secrets as `undefined`; the wiring loads `dotenv/config` itself;
+  - Vite proxies match by prefix: `/blog` swallowed `/blog-editor`;
+  - Tailwind's reset flattened the editor's buttons and fields; the kit's
+    CSS sits at attribute weight, above the reset and below `blog.css`;
+  - the core is TypeScript, so a JS host runs through `tsx`.
+- **Keeping copies in step:** `sync.py check|pull|push --layout
+  prisma-feature|scaffold` moves only portable files (never wiring) and
+  `check` exits 1 on drift. Both copies are in step at 1.0.0.
+- Not timed: the integration ran alongside other work in one session, so
+  there is no honest "minutes to integrate" figure.

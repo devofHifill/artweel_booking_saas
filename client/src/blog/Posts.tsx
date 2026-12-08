@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, ApiError } from '../lib/api';
-import { DataTable, Modal, PageHead, Pager, StatusPill, Tabs, Toolbar } from '../components/layout';
-import { LoadingRegion, SkeletonTable } from '../components/states';
-import { Icon } from '../components/Icon';
+import { api, ApiError, DataTable, Icon, LoadingRegion, Modal, PageHead, Pager, SkeletonTable, StatusPill, Tabs, Toolbar, EDITOR_BASE } from './host';
 import { STATE_LABEL, dateTime, shortDate, type BlogAuthor, type BlogCategory, type Post, type PostSummary } from './types';
 
 const TABS = [
@@ -142,7 +139,7 @@ export default function Posts() {
             {data.items.map((post) => (
               <tr key={post.id}>
                 <td>
-                  <Link to={`/blog-editor/posts/${post.id}`} className="blog-row-title">
+                  <Link to={`${EDITOR_BASE}/posts/${post.id}`} className="blog-row-title">
                     {post.title}
                   </Link>
                   <div className="tiny muted">/{post.slug}</div>
@@ -180,7 +177,7 @@ function NewPost({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       const { post } = await api.post<{ post: Post }>('/api/blog-admin/posts', { title: title.trim() });
-      navigate(`/blog-editor/posts/${post.id}`);
+      navigate(`${EDITOR_BASE}/posts/${post.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create the post.');
       setBusy(false);

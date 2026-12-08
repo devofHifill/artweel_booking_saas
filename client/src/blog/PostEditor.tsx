@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, ApiError } from '../lib/api';
-import { Modal, StatusPill } from '../components/layout';
-import { LoadingRegion, SkeletonList } from '../components/states';
+import { api, ApiError, EDITOR_BASE, LoadingRegion, Modal, SkeletonList, StatusPill } from './host';
 import { useBlogMe } from './BlogApp';
 import { RichText } from './RichText';
 import { ImageLibrary } from './ImageLibrary';
@@ -188,7 +186,7 @@ export default function PostEditor() {
     setBusy(true);
     try {
       await api.del(`/api/blog-admin/posts/${post.id}`);
-      navigate('/blog-editor');
+      navigate(EDITOR_BASE);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : 'Could not delete the post.');
       setBusy(false);
@@ -200,7 +198,7 @@ export default function PostEditor() {
     return (
       <div className="empty-state">
         <p className="empty-title">{loadError}</p>
-        <Link to="/blog-editor">Back to posts</Link>
+        <Link to={EDITOR_BASE}>Back to posts</Link>
       </div>
     );
   }
@@ -222,7 +220,7 @@ export default function PostEditor() {
   return (
     <div className="blog-editor">
       <div className="blog-editor-head">
-        <Link to="/blog-editor" className="sub">
+        <Link to={EDITOR_BASE} className="sub">
           ← Posts
         </Link>
         <div className="blog-editor-status">

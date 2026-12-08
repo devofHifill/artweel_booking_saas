@@ -6,6 +6,12 @@
  * blog.wiring.ts) and the blog takes the site's look without any of this
  * file changing. Class names are all prefixed `blog-` so they cannot collide
  * with the host's own.
+ *
+ * The tokens: ink = headings; body = paragraphs; muted = small meta text
+ * (keep it at 4.5:1 or more on surface and soft); line = borders; accent =
+ * fills (buttons, the reading bar); accent-ink = accent-coloured TEXT and
+ * links, so it must read on a light background (it is not "text on accent");
+ * accent-soft = a pale accent wash; surface = cards; soft = quiet panels.
  */
 export const BLOG_CSS = `
 .blog{
@@ -14,7 +20,7 @@ export const BLOG_CSS = `
   --b-muted:var(--blog-muted,#676b77); /* 4.7:1 on #f3f1ec, 5.3:1 on white */
   --b-line:var(--blog-line,rgba(17,19,24,.1));
   --b-accent:var(--blog-accent,#ef5a24);
-  --b-accent-ink:var(--blog-accent-ink,#c2410c);
+  --b-accent-ink:var(--blog-accent-ink,#c2410c); /* accent-coloured text, not text on the accent */
   --b-accent-soft:var(--blog-accent-soft,rgba(239,90,36,.1));
   --b-surface:var(--blog-surface,#fff);
   --b-soft:var(--blog-soft,#f4f3ef);
@@ -23,6 +29,8 @@ export const BLOG_CSS = `
   --b-max:var(--blog-max,1180px);
   color:var(--b-ink)
 }
+/* The layout's widths assume border-box; not every host sets it globally. */
+.blog,.blog *,.blog *::before,.blog *::after{box-sizing:border-box}
 .blog-wrap{width:100%;max-width:var(--b-max);margin:0 auto;padding:0 24px}
 .blog-label{display:inline-block;font:500 12px/1 var(--b-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--b-accent-ink);text-decoration:none}
 .blog-hero{position:relative;padding:72px 0 40px;isolation:isolate;overflow:hidden}

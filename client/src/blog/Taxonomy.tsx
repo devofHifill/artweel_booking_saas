@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError } from '../lib/api';
-import { DataTable, Modal, PageHead } from '../components/layout';
-import { LoadingRegion, SkeletonTable } from '../components/states';
-import { Icon } from '../components/Icon';
+import { api, ApiError, DataTable, Icon, LoadingRegion, Modal, PageHead, SkeletonTable } from './host';
 import { ImageLibrary } from './ImageLibrary';
 import { useBlogMe } from './BlogApp';
 import type { BlogAuthor, BlogCategory } from './types';
