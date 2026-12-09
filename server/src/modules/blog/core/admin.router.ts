@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { z, type ZodTypeAny } from 'zod';
-import { renderPost } from './render';
+import { generatedPostSchema, renderPost } from './render';
+import { MAX_SCHEMA_BYTES, mergeSchema, parseCustomSchema } from './schema';
 import { sanitizePostHtml } from './sanitize';
 import { blogUrl } from './seo';
 import { isValidSlug, readingMinutes, slugify, textOf } from './text';
@@ -57,8 +58,20 @@ const postFields = z
     ogImageUrl: imageUrl.nullable(),
     seoTitle: z.string().trim().max(120),
     metaDescription: z.string().trim().max(320),
+    socialTitle: z.string().trim().max(120),
+    socialDescription: z.string().trim().max(320),
     canonicalUrl: z.string().trim().url().max(2000).refine((u) => /^https?:\/\//.test(u), 'Must be an http(s) address.').nullable(),
     noindex: z.boolean(),
+    nofollow: z.boolean(),
+    focusKeyword: z.string().trim().max(80),
+    /*
+      Not validated as JSON here: a draft autosaves every 20 seconds and an
+      editor is often mid-block when the timer fires. Refusing the save would
+      lose their work. The publish route is where it has to parse, and the
+      renderer falls back to the generated blocks if it does not.
+    */
+    schemaJson: z.string().max(MAX_SCHEMA_BYTES),
+    schemaMode: z.enum(['EXTEND', 'REPLACE']),
     faqs: z.array(faq).max(20),
   })
   .partial()
@@ -81,8 +94,11 @@ const listQuery = z.object({
 const authorBody = z
   .object({
     name: z.string().trim().min(1).max(120),
+    // The slug is the one field that is lower-cased, because it is a URL.
+    // Everything else is trimmed and otherwise left exactly as typed.
     slug: z.string().trim().toLowerCase().max(80).optional(),
     role: z.string().trim().max(120).default(''),
+    location: z.string().trim().max(120).default(''),
     bio: z.string().trim().max(1000).default(''),
     avatarUrl: imageUrl.nullable().default(null),
   })
@@ -127,8 +143,14 @@ function toWrite(post: BlogAdminPost): BlogPostWrite {
     ogImageUrl: post.ogImageUrl,
     seoTitle: post.seoTitle,
     metaDescription: post.metaDescription,
+    socialTitle: post.socialTitle,
+    socialDescription: post.socialDescription,
     canonicalUrl: post.canonicalUrl,
     noindex: post.noindex,
+    nofollow: post.nofollow,
+    focusKeyword: post.focusKeyword,
+    schemaJson: post.schemaJson,
+    schemaMode: post.schemaMode,
     faqs: post.faqs,
   };
 }
@@ -272,8 +294,14 @@ export function createBlogAdminRouter(cfg: BlogConfig, admin: BlogAdminConfig): 
         ogImageUrl: null,
         seoTitle: '',
         metaDescription: '',
+        socialTitle: '',
+        socialDescription: '',
         canonicalUrl: null,
         noindex: false,
+        nofollow: false,
+        focusKeyword: '',
+        schemaJson: '',
+        schemaMode: 'EXTEND',
         faqs: [],
       };
       const data = merge(empty, body);
@@ -329,6 +357,28 @@ export function createBlogAdminRouter(cfg: BlogConfig, admin: BlogAdminConfig): 
     }),
   );
 
+  /**
+   * What this post's structured data looks like: what the blog derived, what
+   * the editor wrote, and what the page will actually carry.
+   *
+   * Read-only, and the only honest way to offer "extend or replace" — an
+   * editor cannot avoid duplicating a block they cannot see.
+   */
+  router.get(
+    '/posts/:id/schema',
+    handle(async (req, res) => {
+      const post = await load(String(req.params.id));
+      const generated = generatedPostSchema(cfg, post);
+      const { blocks, error } = parseCustomSchema(post.schemaJson);
+      res.json({
+        generated,
+        custom: blocks,
+        merged: mergeSchema(generated, post.schemaJson, post.schemaMode),
+        error,
+      });
+    }),
+  );
+
   router.post(
     '/posts/:id/publish',
     handle(async (req, res, actor) => {
@@ -338,6 +388,9 @@ export function createBlogAdminRouter(cfg: BlogConfig, admin: BlogAdminConfig): 
       const at = now();
       if (!textOf(post.contentHtml)) throw fail(422, 'BLOG_POST_EMPTY', 'Write something before publishing.');
       if (!isValidSlug(post.slug)) throw fail(422, 'BLOG_SLUG_INVALID', 'Fix the post address before publishing.');
+      // A draft may hold half-written JSON-LD; a live page may not.
+      const schema = parseCustomSchema(post.schemaJson);
+      if (schema.error) throw fail(422, 'BLOG_SCHEMA_INVALID', `Fix the custom schema before publishing. ${schema.error}`);
       // An explicit time wins. Otherwise keep an original date already in the
       // past (re-publishing keeps the post's age), else now.
       const when = body.at ? new Date(body.at) : post.publishedAt && post.publishedAt <= at ? post.publishedAt : at;
@@ -428,8 +481,8 @@ export function createBlogAdminRouter(cfg: BlogConfig, admin: BlogAdminConfig): 
       editorOnly(actor);
       const body = parse(authorBody, req.body);
       const slug = body.slug || slugify(body.name);
-      if (!isValidSlug(slug)) throw fail(422, 'BLOG_SLUG_INVALID', 'That author address is not valid.');
-      if (await store.authorSlugTaken(slug)) throw fail(409, 'BLOG_SLUG_TAKEN', 'Another author already uses that address.');
+      if (!isValidSlug(slug)) throw fail(422, 'BLOG_SLUG_INVALID', 'That author page address is not valid.');
+      if (await store.authorSlugTaken(slug)) throw fail(409, 'BLOG_SLUG_TAKEN', 'Another author already uses that page address.');
       const author = await store.createAuthor({ ...body, slug }, actor);
       res.status(201).json({ author });
     }),
@@ -441,9 +494,9 @@ export function createBlogAdminRouter(cfg: BlogConfig, admin: BlogAdminConfig): 
       editorOnly(actor);
       const body = parse(authorBody, req.body);
       const slug = body.slug || slugify(body.name);
-      if (!isValidSlug(slug)) throw fail(422, 'BLOG_SLUG_INVALID', 'That author address is not valid.');
+      if (!isValidSlug(slug)) throw fail(422, 'BLOG_SLUG_INVALID', 'That author page address is not valid.');
       if (await store.authorSlugTaken(slug, String(req.params.id))) {
-        throw fail(409, 'BLOG_SLUG_TAKEN', 'Another author already uses that address.');
+        throw fail(409, 'BLOG_SLUG_TAKEN', 'Another author already uses that page address.');
       }
       const author = await store.updateAuthor(String(req.params.id), { ...body, slug }, actor);
       if (!author) throw fail(404, 'BLOG_AUTHOR_NOT_FOUND', 'No such author.');

@@ -98,23 +98,40 @@ export function structuredData(page: Page, canonical: string): string {
  * `extra` carries rows owned by other modules — the blog's posts, with the
  * date each last changed.
  */
-export function renderSitemap(pages: Page[], extra: SitemapEntry[] = []): string {
+export function renderSitemap(
+  pages: Page[],
+  extra: SitemapEntry[] = [],
+  /** Site-relative paths to leave out, from the editable exclusion list. */
+  exclude: Set<string> = new Set(),
+): string {
   const base = config.PUBLIC_URL.replace(/\/$/, '');
+  const pathOf = (loc: string) => (loc.startsWith(base) ? loc.slice(base.length) : loc).replace(/\/$/, '') || '/';
+  const kept = (loc: string) => !exclude.has(pathOf(loc));
 
   const urls = pages
     .map((page) => {
       const loc = page.slug ? `${base}/${page.slug}` : base;
       // Landing pages matter more than guides; guides earn the links.
       const priority = page.slug === '' ? '1.0' : page.article ? '0.6' : '0.8';
+      /*
+        Only pages that carry a real date get a lastmod. A landing page is
+        hardcoded and has none, and inventing one — the deploy time, say —
+        would tell crawlers the whole site changed every release, which is
+        both untrue and the fastest way to have the field ignored.
+      */
+      const published = page.article?.published;
+      const lastmod = published ? `<lastmod>${escapeHtml(published)}</lastmod>` : '';
 
-      return `  <url><loc>${escapeHtml(loc)}</loc><priority>${priority}</priority></url>`;
+      return { loc, xml: `  <url><loc>${escapeHtml(loc)}</loc>${lastmod}<priority>${priority}</priority></url>` };
     })
     .concat(
-      extra.map(
-        (row) =>
-          `  <url><loc>${escapeHtml(row.loc)}</loc>${row.lastmod ? `<lastmod>${row.lastmod.toISOString()}</lastmod>` : ''}<priority>${row.priority}</priority></url>`,
-      ),
+      extra.map((row) => ({
+        loc: row.loc,
+        xml: `  <url><loc>${escapeHtml(row.loc)}</loc>${row.lastmod ? `<lastmod>${row.lastmod.toISOString()}</lastmod>` : ''}<priority>${row.priority}</priority></url>`,
+      })),
     )
+    .filter((row) => kept(row.loc))
+    .map((row) => row.xml)
     .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -123,6 +140,7 @@ ${urls}
 </urlset>`;
 }
 
+/** The built-in robots.txt, served until somebody edits it in the dashboard. */
 export function renderRobots(): string {
   const base = config.PUBLIC_URL.replace(/\/$/, '');
 

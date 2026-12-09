@@ -36,7 +36,7 @@ const summarySelect = {
   coverAlt: true,
   coverWidth: true,
   coverHeight: true,
-  author: { select: { id: true, slug: true, name: true, role: true, bio: true, avatarUrl: true } },
+  author: { select: { id: true, slug: true, name: true, role: true, location: true, bio: true, avatarUrl: true } },
   category: { select: { id: true, slug: true, name: true, description: true } },
   tags: { select: { tag: { select: { id: true, slug: true, name: true } } } },
 } satisfies Prisma.BlogPostSelect;
@@ -47,8 +47,13 @@ const fullSelect = {
   ogImageUrl: true,
   seoTitle: true,
   metaDescription: true,
+  socialTitle: true,
+  socialDescription: true,
   canonicalUrl: true,
   noindex: true,
+  nofollow: true,
+  schemaJson: true,
+  schemaMode: true,
   faqs: true,
 } satisfies Prisma.BlogPostSelect;
 
@@ -93,8 +98,13 @@ function toPost(row: FullRow): BlogPost {
     ogImageUrl: row.ogImageUrl,
     seoTitle: row.seoTitle,
     metaDescription: row.metaDescription,
+    socialTitle: row.socialTitle,
+    socialDescription: row.socialDescription,
     canonicalUrl: row.canonicalUrl,
     noindex: row.noindex,
+    nofollow: row.nofollow,
+    schemaJson: row.schemaJson,
+    schemaMode: row.schemaMode,
     faqs: toFaqs(row.faqs),
   };
 }
@@ -177,8 +187,16 @@ export function prismaBlogStore(prisma: PrismaClient): BlogStore {
     async getAuthorBySlug(slug) {
       return prisma.blogAuthor.findUnique({
         where: { slug },
-        select: { id: true, slug: true, name: true, role: true, bio: true, avatarUrl: true },
+        select: { id: true, slug: true, name: true, role: true, location: true, bio: true, avatarUrl: true },
       });
+    },
+
+    async findAuthorRedirect(fromSlug) {
+      const row = await prisma.blogAuthorRedirect.findUnique({
+        where: { fromSlug },
+        select: { author: { select: { slug: true } } },
+      });
+      return row?.author.slug ?? null;
     },
 
     async listActiveCategories(now) {
@@ -227,7 +245,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Postgres rejects a malformed uuid with an error; to the API it is simply "no such row". */
 const isId = (value: string) => UUID.test(value);
 
-const adminSelect = { ...fullSelect, createdAt: true } satisfies Prisma.BlogPostSelect;
+const adminSelect = { ...fullSelect, createdAt: true, focusKeyword: true } satisfies Prisma.BlogPostSelect;
 
 /** Revisions kept per post. */
 const REVISIONS_KEPT = 20;
@@ -242,7 +260,7 @@ export interface PrismaBlogAdminOptions {
 }
 
 function toAdminPost(row: Prisma.BlogPostGetPayload<{ select: typeof adminSelect }>): BlogAdminPost {
-  return { ...toPost(row), createdAt: row.createdAt };
+  return { ...toPost(row), createdAt: row.createdAt, focusKeyword: row.focusKeyword };
 }
 
 function scalars(data: BlogPostWrite) {
@@ -261,8 +279,14 @@ function scalars(data: BlogPostWrite) {
     ogImageUrl: data.ogImageUrl,
     seoTitle: data.seoTitle,
     metaDescription: data.metaDescription,
+    socialTitle: data.socialTitle,
+    socialDescription: data.socialDescription,
     canonicalUrl: data.canonicalUrl,
     noindex: data.noindex,
+    nofollow: data.nofollow,
+    focusKeyword: data.focusKeyword,
+    schemaJson: data.schemaJson,
+    schemaMode: data.schemaMode,
     faqs: data.faqs as unknown as Prisma.InputJsonValue,
   };
 }
@@ -320,7 +344,7 @@ export function prismaBlogAdminStore(prisma: PrismaClient, opts: PrismaBlogAdmin
     if (opts.audit) await opts.audit(tx, event);
   };
 
-  const authorSelect = { id: true, slug: true, name: true, role: true, bio: true, avatarUrl: true } as const;
+  const authorSelect = { id: true, slug: true, name: true, role: true, location: true, bio: true, avatarUrl: true } as const;
   const categorySelect = { id: true, slug: true, name: true, description: true } as const;
 
   return {
@@ -484,10 +508,35 @@ export function prismaBlogAdminStore(prisma: PrismaClient, opts: PrismaBlogAdmin
     async updateAuthor(id, data, actor) {
       if (!isId(id)) return null;
       return prisma.$transaction(async (tx) => {
-        const found = await tx.blogAuthor.findUnique({ where: { id }, select: { id: true } });
+        const found = await tx.blogAuthor.findUnique({ where: { id }, select: { id: true, slug: true } });
         if (!found) return null;
         const row = await tx.blogAuthor.update({ where: { id }, data, select: authorSelect });
-        await audit(tx, { actor, action: 'blog.author.update', targetId: id, metadata: { name: row.name } });
+
+        // A renamed author page keeps its old address working. Unlike a post
+        // there is no draft state to check: an author page is public as soon
+        // as the author has a published post, and nothing links to the slug of
+        // one who has none.
+        //
+        // Renamed back to an old address: that address is the author's again,
+        // not a redirect to itself.
+        await tx.blogAuthorRedirect.deleteMany({ where: { fromSlug: row.slug } });
+        if (found.slug !== row.slug) {
+          await tx.blogAuthorRedirect.upsert({
+            where: { fromSlug: found.slug },
+            create: { fromSlug: found.slug, authorId: id },
+            update: { authorId: id },
+          });
+        }
+
+        await audit(tx, {
+          actor,
+          action: 'blog.author.update',
+          targetId: id,
+          metadata: {
+            name: row.name,
+            ...(found.slug !== row.slug ? { redirectFrom: found.slug, slug: row.slug } : {}),
+          },
+        });
         return row;
       });
     },

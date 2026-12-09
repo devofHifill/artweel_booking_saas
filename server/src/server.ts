@@ -12,6 +12,7 @@ import {
 } from './modules/calendar/calendar.worker';
 import { startSweepWorker, stopSweepWorker } from './workers/sweep.worker';
 import { refreshPlans } from './modules/billing/plan';
+import { refreshTracking } from './modules/marketing/tracking';
 
 const app = createApp();
 
@@ -37,6 +38,15 @@ const server = app.listen(config.PORT, () => {
   the whole product down to protect three numbers.
 */
 void refreshPlans();
+
+/*
+  The tracking settings — the analytics IDs, the Search Console tag, the
+  custom code — are read synchronously by every public page render for the
+  same reason the plans are, so they are loaded once here rather than on the
+  first request. Until this resolves the defaults apply: the verification tag
+  and nothing else, which is what the site served before the setting existed.
+*/
+void refreshTracking();
 
 startNotificationWorker();
 startCalendarWorker();

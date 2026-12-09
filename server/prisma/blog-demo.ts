@@ -119,6 +119,7 @@ const AUTHOR = {
   slug: 'maya-ortiz',
   name: 'Maya Ortiz',
   role: 'Studio operations writer',
+  location: 'Asheville, North Carolina',
   bio: 'Demo author. Writes about pricing and scheduling for small class-based businesses.',
 };
 

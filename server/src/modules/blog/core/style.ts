@@ -38,6 +38,7 @@ export const BLOG_CSS = `
 .blog-hero.post{padding-bottom:32px}
 .blog-h1{margin:18px 0 0;max-width:900px;font-size:clamp(36px,5.4vw,64px);font-weight:600;letter-spacing:-.04em;line-height:1.04;color:var(--b-ink)}
 .blog-lede{margin:20px 0 0;max-width:720px;font-size:clamp(18px,1.6vw,20px);line-height:1.55;color:var(--b-body)}
+.blog-hero-location{margin:14px 0 0;font-size:16px;color:var(--b-muted)}
 .blog-hero-avatar{margin-top:24px}
 .blog-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:22px 0 0;font-size:14px;color:var(--b-muted)}
 .blog-meta>*+*::before{content:"·";margin-right:16px;color:var(--b-line)}
@@ -143,7 +144,7 @@ export const BLOG_CSS = `
 .blog-author>div{display:flex;flex-direction:column;gap:4px}
 .blog-author-name{margin-top:6px;font-size:18px;font-weight:600;color:var(--b-ink);text-decoration:none}
 .blog-author-name:hover{color:var(--b-accent-ink)}
-.blog-author-role{font-size:14px;color:var(--b-muted)}
+.blog-author-role,.blog-author-location{font-size:14px;color:var(--b-muted)}
 .blog-author p{margin:8px 0 0;font-size:15.5px;line-height:1.6;color:var(--b-body)}
 .blog-footer-cta{padding:0 0 72px}
 .blog-related{padding:72px 0 110px;background:var(--b-soft)}

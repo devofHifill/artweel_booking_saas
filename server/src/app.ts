@@ -14,6 +14,13 @@ import { allowEmbedding, embedRouter } from './modules/public/embed';
 import { mediaPublic } from './modules/media/media.route';
 import { webhookRouter } from './modules/payments/webhook.route';
 import { marketingRouter } from './modules/marketing/marketing.route';
+import { siteFilesRouter } from './modules/marketing/site-files.route';
+import { trackingRouter } from './modules/marketing/tracking.route';
+import {
+  trackingConnectSrc,
+  trackingFrameSrc,
+  trackingScriptSrc,
+} from './modules/marketing/tracking';
 import {
   blogAccessRouter,
   blogAdminRouter,
@@ -49,16 +56,31 @@ export function createApp() {
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'"],
+          /*
+            The three functions read the tracking settings
+            (marketing/tracking.ts) on every response, so turning GA4 or Tag
+            Manager on in the dashboard also opens the policy they need — and
+            turning it off closes it again, with no deploy either way. Each
+            returns `'self'`, which is already in the list and therefore a
+            no-op, while there is nothing to allow: with tracking off the
+            header is byte-identical to the one this app sent before the
+            setting existed.
+          */
+          scriptSrc: ["'self'", "'unsafe-inline'", () => trackingScriptSrc()],
           // The landing page's typefaces. The stylesheet comes from Google
           // Fonts; the font files themselves are already allowed by helmet's
           // default font-src ('self' https: data:).
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           imgSrc: ["'self'", 'data:', 'https:'],
-          connectSrc: ["'self'"],
+          connectSrc: ["'self'", () => trackingConnectSrc()],
           // Blog posts may embed YouTube (blog/core/sanitize.ts allows
           // nothing else). Without this, frame-src falls back to 'self'.
-          frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://www.youtube.com'],
+          frameSrc: [
+            "'self'",
+            'https://www.youtube-nocookie.com',
+            'https://www.youtube.com',
+            () => trackingFrameSrc(),
+          ],
           frameAncestors: ["'self'"],
         },
       },
@@ -108,6 +130,12 @@ export function createApp() {
   app.use('/api/platform/blog-access', blogAccessRouter);
   app.use('/api/platform', platformRouter);
   app.use('/api/blog-admin', blogAdminRouter);
+  // robots.txt, llms.txt and the sitemap's exclusions: same people as the blog
+  // editor, editors only. See marketing/site-files.route.ts.
+  app.use('/api/site-files', siteFilesRouter);
+  // The analytics IDs and the Search Console tag. Blog editors, except the
+  // custom code boxes, which are a platform admin's. See tracking.route.ts.
+  app.use('/api/site-tracking', trackingRouter);
   // Unauthenticated, rate limited, and the only surface a stranger can reach.
   /**
    * The booking page, and the only thing in this app that may be framed.

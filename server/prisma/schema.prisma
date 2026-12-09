@@ -67,12 +67,10 @@ enum MembershipRole {
 
 /**
  * One studio's answer to "may this role do this thing".
- *
  * ABSENT MEANS THE DEFAULT, and the defaults in `permissions.ts` reproduce
  * exactly what the middleware allowed before this table existed. So a studio
  * that never opens the screen behaves identically, and the table only ever
  * holds deliberate exceptions.
- *
  * OWNER is never stored: an owner can always do everything, and letting a row
  * say otherwise is how somebody locks themselves out of their own studio.
  */
@@ -126,7 +124,6 @@ model Organization {
   /**
    * Set when an OPERATOR suspended this studio, as distinct from billing
    * suspending it.
-   *
    * Both reasons write the same `SUSPENDED` status, and billing clears that
    * status on a successful payment — so without this column a suspension applied
    * for abuse is silently reverted by the studio's next invoice, and nobody can
@@ -140,7 +137,6 @@ model Organization {
 
   /**
    * Set when a studio is on a plan it is not paying for.
-   *
    * Comping deliberately does NOT cancel the Stripe subscription, so a comped
    * studio can have `subscriptionStatus = ACTIVE` here while Stripe keeps
    * charging their card. The divergence is intended; being unable to see it is
@@ -220,7 +216,6 @@ model Organization {
 
   /**
    * The address a studio wants mail to come from.
-   *
    * STORED ALWAYS, USED ONLY WHEN `emailDomainStatus` is ACTIVE. Resend
    * rejects a from-address on an unverified domain outright, so sending from
    * one the moment it is typed would not "mostly work" — it would fail every
@@ -238,7 +233,6 @@ model Organization {
 
   /**
    * The alphanumeric sender a studio wants their texts to come from.
-   *
    * Stored, not yet used. The Twilio number is platform configuration and an
    * alphanumeric sender has to be registered with the carriers per studio —
    * which is the same 10DLC queue that has US SMS blocked altogether. Kept so
@@ -249,18 +243,17 @@ model Organization {
   /**
    * QUIET hours, stored as the operator sets them: texts are NOT sent between
    * `smsQuietFromHour` and `smsQuietToHour`.
-   *
    * Note this is the inverse of `SMS_QUIET_START_HOUR` / `_END_HOUR` in config,
    * which despite their names describe the SENDING window. `applyQuietHours`
    * does the inversion in one place; nothing else should.
    */
-  smsQuietFromHour Int @default(21) @map("sms_quiet_from_hour")
-  smsQuietToHour   Int @default(8)  @map("sms_quiet_to_hour")
-  emailReplyTo  String? @map("email_reply_to")
+  smsQuietFromHour Int     @default(21) @map("sms_quiet_from_hour")
+  smsQuietToHour   Int     @default(8) @map("sms_quiet_to_hour")
+  emailReplyTo     String? @map("email_reply_to")
   /// A copy of every outgoing message, for studios that want their own record.
-  emailBcc      String? @map("email_bcc")
+  emailBcc         String? @map("email_bcc")
   /// Appended to every email. Address and phone, usually.
-  emailFooter   String? @map("email_footer")
+  emailFooter      String? @map("email_footer")
 
   // --- Display -------------------------------------------------------------
 
@@ -277,7 +270,7 @@ model Organization {
   // its house rule once instead of on every class. Changing them must never
   // retroactively alter an activity somebody has already tuned.
 
-  defaultMinNoticeMinutes Int @default(0)   @map("default_min_notice_minutes")
+  defaultMinNoticeMinutes Int @default(0) @map("default_min_notice_minutes")
   defaultMaxHorizonDays   Int @default(120) @map("default_max_horizon_days")
 
   // --- Booking rules, enforced studio-wide ---------------------------------
@@ -287,7 +280,6 @@ model Organization {
 
   /**
    * Extra places sold beyond a class's real capacity, to cover no-shows.
-   *
    * Applied when a SESSION IS CREATED — its capacity becomes the activity's
    * plus this — and never by relaxing the seats_taken check. That constraint
    * is one of Phase 0's settled guarantees and stays exactly as it is: the
@@ -304,7 +296,6 @@ model Organization {
 
   /**
    * Flags bookings with no waiver on the register and the daily manifest.
-   *
    * Does NOT block booking or check-in, and is not a waiver feature: nothing
    * collects or stores a document. It surfaces which guests have not signed
    * the paper the desk records on the booking, at the moment somebody is
@@ -376,10 +367,9 @@ model Organization {
   /// that has never offered make-up classes should not start silently.
   makeUpCreditsEnabled Boolean @default(false) @map("make_up_credits_enabled")
   /// Days before an unused credit lapses. Zero means never.
-  makeUpCreditDays Int @default(90) @map("make_up_credit_days")
+  makeUpCreditDays     Int     @default(90) @map("make_up_credit_days")
   /**
    * Whether a credit requires warning the studio in advance.
-   *
    * Defaults to true, and this is the guess I am least sure of. It rewards the
    * student who texts "can't make Tuesday" over the one who simply does not
    * appear, which is the behaviour a studio wants — but a studio that finds it
@@ -396,7 +386,6 @@ model Organization {
 
   /**
    * Where this studio came from — the one marketing number that matters.
-   *
    * First-touch, captured client-side and passed through at signup. No
    * cookies and no cross-site identifier: for a self-serve product the
    * question is "which page produced signups", which needs an aggregate, not
@@ -410,18 +399,18 @@ model Organization {
   // The studio is paid DIRECTLY. We are a platform, never the merchant of
   // record: their money never touches our balance, which keeps us out of
   // money-transmission territory and means a dispute is theirs to answer.
-  stripeAccountId     String?   @unique @map("stripe_account_id")
+  stripeAccountId      String?   @unique @map("stripe_account_id")
   /// Stripe's own verdict, mirrored from the account.updated webhook. An
   /// account can exist and still be unable to take money.
-  stripeChargesEnabled Boolean  @default(false) @map("stripe_charges_enabled")
-  stripePayoutsEnabled Boolean  @default(false) @map("stripe_payouts_enabled")
+  stripeChargesEnabled Boolean   @default(false) @map("stripe_charges_enabled")
+  stripePayoutsEnabled Boolean   @default(false) @map("stripe_payouts_enabled")
   stripeOnboardedAt    DateTime? @map("stripe_onboarded_at") @db.Timestamptz(3)
 
   /// A different Stripe account being set up to replace this one. The current
   /// account keeps taking bookings until Stripe says this one can take
   /// payments; then the two swap.
-  pendingStripeAccountId String?   @unique @map("pending_stripe_account_id")
-  pendingStripeStartedAt DateTime? @map("pending_stripe_started_at") @db.Timestamptz(3)
+  pendingStripeAccountId  String?   @unique @map("pending_stripe_account_id")
+  pendingStripeStartedAt  DateTime? @map("pending_stripe_started_at") @db.Timestamptz(3)
   /// The account the last change replaced. Refunds and disputes for bookings
   /// paid before the change still go through it.
   previousStripeAccountId String?   @map("previous_stripe_account_id")
@@ -430,43 +419,43 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships          Membership[]
-  serviceCategories    ServiceCategory[]
-  serviceTypes         ServiceType[]
-  staff                Staff[]
-  customers            Customer[]
-  locations            Location[]
-  resources            Resource[]
-  resourceAllocations  ResourceAllocation[]
-  availabilityRules    AvailabilityRule[]
-  availabilityOverride AvailabilityOverride[]
-  busyBlocks           BusyBlock[]
-  courseSeries         CourseSeries[]
-  activityDrafts       ActivityDraft[]
-  enrollments          Enrollment[]
-  classCredits         ClassCredit[]
-  classPacks           ClassPack[]
-  packPurchases        ClassPackPurchase[]
-  pieces               Piece[]
-  firings              Firing[]
-  waitlistEntries      WaitlistEntry[]
-  sessions             Session[]
-  bookings             Booking[]
-  bookingHolds         BookingHold[]
-  staffTimeBlocks      StaffTimeBlock[]
-  idempotencyKeys      IdempotencyKey[]
-  cancellationPolicies CancellationPolicy[]
-  payments             Payment[]
-  webhookEvents        WebhookEvent[]
-  notifications        Notification[]
+  memberships           Membership[]
+  serviceCategories     ServiceCategory[]
+  serviceTypes          ServiceType[]
+  staff                 Staff[]
+  customers             Customer[]
+  locations             Location[]
+  resources             Resource[]
+  resourceAllocations   ResourceAllocation[]
+  availabilityRules     AvailabilityRule[]
+  availabilityOverride  AvailabilityOverride[]
+  busyBlocks            BusyBlock[]
+  courseSeries          CourseSeries[]
+  activityDrafts        ActivityDraft[]
+  enrollments           Enrollment[]
+  classCredits          ClassCredit[]
+  classPacks            ClassPack[]
+  packPurchases         ClassPackPurchase[]
+  pieces                Piece[]
+  firings               Firing[]
+  waitlistEntries       WaitlistEntry[]
+  sessions              Session[]
+  bookings              Booking[]
+  bookingHolds          BookingHold[]
+  staffTimeBlocks       StaffTimeBlock[]
+  idempotencyKeys       IdempotencyKey[]
+  cancellationPolicies  CancellationPolicy[]
+  payments              Payment[]
+  webhookEvents         WebhookEvent[]
+  notifications         Notification[]
   notificationTemplates NotificationTemplate[]
   notificationRules     NotificationRule[]
   sitePages             SitePage[]
   rolePermissions       RolePermission[]
-  calendarConnections  CalendarConnection[]
-  supportSessions      SupportSession[]
-  invitations          Invitation[]
-  mrrDaily             MrrDailyStudio[]
+  calendarConnections   CalendarConnection[]
+  supportSessions       SupportSession[]
+  invitations           Invitation[]
+  mrrDaily              MrrDailyStudio[]
 
   @@map("organizations")
 }
@@ -483,12 +472,10 @@ model User {
 
   /**
    * Set when the platform disables the account (S8).
-   *
    * A timestamp rather than an `isActive` boolean, for the same reason
    * `revokedAt` and `endedAt` are timestamps elsewhere here: "when" is a
    * question somebody will ask, and a boolean has already thrown the answer
    * away by the time they do.
-   *
    * Disabling REVOKES every refresh token as well as setting this. Without
    * that the account keeps working until each one expires — the access token
    * is stateless and short-lived, but a refresh token is fourteen days, and an
@@ -501,16 +488,16 @@ model User {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships        Membership[]
-  staff              Staff[]
-  refreshTokens      RefreshToken[]
-  verificationTokens VerificationToken[]
-  platformAdmin      PlatformAdmin[]
-  blogAccess         BlogAccess[]
-  platformGrants     PlatformAdmin[] @relation("PlatformAdminGrantedBy")
-  supportSessions    SupportSession[]
-  invitationsSent     Invitation[] @relation("InvitationInvitedBy")
-  invitationsAccepted Invitation[] @relation("InvitationAcceptedBy")
+  memberships         Membership[]
+  staff               Staff[]
+  refreshTokens       RefreshToken[]
+  verificationTokens  VerificationToken[]
+  platformAdmin       PlatformAdmin[]
+  blogAccess          BlogAccess[]
+  platformGrants      PlatformAdmin[]     @relation("PlatformAdminGrantedBy")
+  supportSessions     SupportSession[]
+  invitationsSent     Invitation[]        @relation("InvitationInvitedBy")
+  invitationsAccepted Invitation[]        @relation("InvitationAcceptedBy")
 
   @@map("users")
 }
@@ -547,7 +534,6 @@ model PlatformAdmin {
 
   user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   grantor User? @relation("PlatformAdminGrantedBy", fields: [grantedBy], references: [id], onDelete: SetNull)
-
 
   /// "One LIVE grant per human, keep every revoked one" is enforced by a PARTIAL
   /// unique index that Prisma cannot express here, so the migration creates it
@@ -622,7 +608,6 @@ model PlatformAuditLog {
 
   /**
    * Who did it. No FK and no relation, plus a denormalised copy of the address.
-   *
    * A FK with ON DELETE SET NULL would keep the row and erase the actor, which
    * is the one field the row exists for. A FK with CASCADE would delete the
    * evidence along with the account. Both are worse than no constraint. The
@@ -790,9 +775,9 @@ model ServiceCategory {
 }
 
 model ServiceType {
-  id             String       @id @default(uuid()) @db.Uuid
-  organizationId String       @map("organization_id") @db.Uuid
-  categoryId     String?      @map("category_id") @db.Uuid
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  categoryId     String? @map("category_id") @db.Uuid
   name           String
   slug           String
   description    String?
@@ -800,7 +785,7 @@ model ServiceType {
   /// The one line that sells it on a card. `description` is the long form.
   shortDescription String? @map("short_description")
 
-  bookingMode    BookingMode  @default(APPOINTMENT) @map("booking_mode")
+  bookingMode BookingMode @default(APPOINTMENT) @map("booking_mode")
 
   /// What the studio sees: a Class, an Event, or an activity made before the
   /// two existed. NOT the same thing as bookingMode — BookingMode.EVENT means
@@ -818,7 +803,7 @@ model ServiceType {
   capacityMin Int @default(1) @map("capacity_min")
   capacityMax Int @default(1) @map("capacity_max")
 
-  priceCents   Int    @default(0) @map("price_cents")
+  priceCents Int @default(0) @map("price_cents")
 
   /// Per child seat. 0 means adults only — see the migration note.
   childPriceCents Int @default(0) @map("child_price_cents")
@@ -835,7 +820,7 @@ model ServiceType {
 
   staffPreference StaffPreference @default(MANUAL) @map("staff_preference")
 
-  skillLevel               String? @map("skill_level")
+  skillLevel                String? @map("skill_level")
   prerequisiteServiceTypeId String? @map("prerequisite_service_type_id") @db.Uuid
 
   /// G3 — what a customer needs to know BEFORE they book.
@@ -868,7 +853,7 @@ model ServiceType {
   /// Required by the editor whenever `imageKey` is set.
   imageAlt String? @map("image_alt")
 
-  color String @default("#A6522C")
+  color       String  @default("#A6522C")
   /// Second stop of the card gradient. Null falls back to a shade of `color`.
   colorAccent String? @map("color_accent")
 
@@ -920,12 +905,12 @@ model CancellationPolicy {
   /// Kept for the rows that carry one. Nothing has ever read it — the fee a
   /// studio actually sets is `noShowFeePercent` below, because a percentage
   /// of the booking is what a no-show costs and a flat amount is not.
-  noShowFeeCents        Int     @default(0) @map("no_show_fee_cents")
+  noShowFeeCents Int @default(0) @map("no_show_fee_cents")
 
   /// What a no-show forfeits, as a percentage of what they paid. 100 means
   /// they get nothing back, which is the default and what happened before
   /// this column existed.
-  noShowFeePercent      Int     @default(100) @map("no_show_fee_percent")
+  noShowFeePercent Int @default(100) @map("no_show_fee_percent")
 
   /// The terms in the studio's own words, shown to a customer before they
   /// book. Null falls back to a sentence generated from the ladder.
@@ -961,20 +946,20 @@ model Staff {
   /// this is the line under a name on a card, and prose does not fit there.
   /// Free text and unvalidated, because job titles are not an enum anybody
   /// can finish writing.
-  role           String?
+  role String?
 
-  bio            String?
-  photoUrl       String? @map("photo_url")
+  bio      String?
+  photoUrl String? @map("photo_url")
   /// Uploaded portrait (FB-11), a media key like ServiceType.imageKey.
   /// Replaces `photoUrl`, which no screen ever set.
-  photoKey       String? @map("photo_key")
-  photoAlt       String? @map("photo_alt")
+  photoKey String? @map("photo_key")
+  photoAlt String? @map("photo_alt")
   /// Authoritative for this person's working hours. Actually consulted by the
   /// availability engine — the plugin stored a timezone and never used it.
-  timezone       String  @default("America/New_York")
-  color          String  @default("#A6522C")
-  isPublic       Boolean @default(true) @map("is_public")
-  isActive       Boolean @default(true) @map("is_active")
+  timezone String  @default("America/New_York")
+  color    String  @default("#A6522C")
+  isPublic Boolean @default(true) @map("is_public")
+  isActive Boolean @default(true) @map("is_active")
 
   /// 0 = unlimited.
   maxBookingsPerDay Int @default(0) @map("max_bookings_per_day")
@@ -1053,10 +1038,10 @@ model Customer {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  bookings      Booking[]
-  bookingHolds  BookingHold[]
-  enrollments   Enrollment[]
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookings        Booking[]
+  bookingHolds    BookingHold[]
+  enrollments     Enrollment[]
   classCredits    ClassCredit[]
   packPurchases   ClassPackPurchase[]
   pieces          Piece[]
@@ -1088,16 +1073,16 @@ model Location {
   name           String
   locationType   LocationType @default(FIXED) @map("location_type")
 
-  address String?
+  address  String?
   /// Finally used, rather than merely present as they were in the plugin.
-  lat     Float?
-  lng     Float?
+  lat      Float?
+  lng      Float?
   /// Locations carry their own zone: a mobile studio crossing a state line
   /// genuinely operates in two.
-  timezone String @default("America/New_York")
+  timezone String  @default("America/New_York")
 
   // --- SERVICE_AREA only -------------------------------------------------
-  radiusMeters Int? @map("radius_meters")
+  radiusMeters Int?                                     @map("radius_meters")
   /// PostGIS polygon for irregular coverage. Prisma cannot type this, so it
   /// is read and written through raw SQL.
   boundary     Unsupported("geography(Polygon, 4326)")?
@@ -1118,13 +1103,13 @@ model Location {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  staffLocations      StaffLocation[]
-  serviceLocations    ServiceLocation[]
-  resources           Resource[]
-  availabilityRules   AvailabilityRule[]
-  sessions            Session[]
-  bookings            Booking[]
-  courseSeries        CourseSeries[]
+  staffLocations    StaffLocation[]
+  serviceLocations  ServiceLocation[]
+  resources         Resource[]
+  availabilityRules AvailabilityRule[]
+  sessions          Session[]
+  bookings          Booking[]
+  courseSeries      CourseSeries[]
 
   @@index([organizationId, isActive])
   @@map("locations")
@@ -1207,11 +1192,11 @@ model Resource {
 }
 
 model ServiceResource {
-  id               String @id @default(uuid()) @db.Uuid
-  serviceTypeId    String @map("service_type_id") @db.Uuid
-  resourceId       String @map("resource_id") @db.Uuid
+  id              String @id @default(uuid()) @db.Uuid
+  serviceTypeId   String @map("service_type_id") @db.Uuid
+  resourceId      String @map("resource_id") @db.Uuid
   /// Per seat, not per booking: one wheel per student.
-  quantityPerSeat  Int    @default(1) @map("quantity_per_seat")
+  quantityPerSeat Int    @default(1) @map("quantity_per_seat")
 
   serviceType ServiceType @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
   resource    Resource    @relation(fields: [resourceId], references: [id], onDelete: Cascade)
@@ -1401,14 +1386,14 @@ enum CourseSeriesStatus {
 /// is why cohort identity lives on this table rather than being inferred from
 /// a date range over sessions.
 model CourseSeries {
-  id             String @id @default(uuid()) @db.Uuid
-  organizationId String @map("organization_id") @db.Uuid
-  serviceTypeId  String @map("service_type_id") @db.Uuid
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  serviceTypeId  String  @map("service_type_id") @db.Uuid
   name           String
   cohortLabel    String? @map("cohort_label")
   description    String?
-  sessionCount   Int    @map("session_count")
-  priceCents     Int    @default(0) @map("price_cents")
+  sessionCount   Int     @map("session_count")
+  priceCents     Int     @default(0) @map("price_cents")
 
   /// Per child place, for the whole run — a Class's (CLASS-EVENT-PLAN.md).
   /// 0 means adults only, and is what every older cohort has.
@@ -1438,7 +1423,6 @@ model CourseSeries {
 
   /**
    * Whether someone may join after the first session has run.
-   *
    * Defaults to false, and that default is the domain talking rather than
    * caution: a six-week wheel course is cumulative — centring in week one,
    * trimming in week three — so week-four arrivals are a bad experience for
@@ -1450,10 +1434,10 @@ model CourseSeries {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  serviceType  ServiceType  @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
-  staff        Staff?       @relation(fields: [staffId], references: [id], onDelete: SetNull)
-  location     Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  serviceType  ServiceType   @relation(fields: [serviceTypeId], references: [id], onDelete: Cascade)
+  staff        Staff?        @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  location     Location?     @relation(fields: [locationId], references: [id], onDelete: SetNull)
   sessions     Session[]
   enrollments  Enrollment[]
   bookingHolds BookingHold[]
@@ -1465,7 +1449,6 @@ model CourseSeries {
 
 /**
  * A Class or Event the studio started creating and has not published.
- *
  * Deliberately NOT an unpublished ServiceType with sessions. Sessions occupy
  * an instructor's time (staff_time_blocks) the moment they exist, so a
  * half-finished class abandoned in a tab would block real bookings and show
@@ -1499,11 +1482,9 @@ enum EnrollmentStatus {
 
 /**
  * One customer's place in one cohort.
- *
  * An enrolment is the thing sold, but it is NOT the thing scheduled. It fans
  * out into one Booking per session, and those bookings are ordinary bookings
  * in every respect.
- *
  * That fan-out is the central decision here, and it is deliberately the
  * boring one. Seat counting, cancellation, calendar sync, reminders and the
  * per-class roster are all already correct at Booking granularity. A parallel
@@ -1511,7 +1492,6 @@ enum EnrollmentStatus {
  * of those subsystems to grow a second code path — and the week-three roster,
  * the single most-used screen in a studio, would stop being a plain query.
  * Six rows per enrolment is a very cheap price for that.
- *
  * The money lives here rather than on the bookings: the customer bought a
  * course, not six classes, and splitting the price across sessions would
  * invent per-week revenue that nobody agreed to.
@@ -1522,17 +1502,17 @@ model Enrollment {
   courseSeriesId String @map("course_series_id") @db.Uuid
   customerId     String @map("customer_id") @db.Uuid
 
-  seats  Int              @default(1)
+  seats    Int              @default(1)
   /// How many of `seats` are children. Adults are seats - children.
-  children Int @default(0)
-  status EnrollmentStatus @default(ACTIVE)
+  children Int              @default(0)
+  status   EnrollmentStatus @default(ACTIVE)
 
   totalCents Int @default(0) @map("total_cents")
 
   /// 32 random bytes, same as Booking. A management link carries its own
   /// credential and must not be derivable from the customer's email.
-  cancelToken Bytes  @unique @map("cancel_token")
-  source      String @default("web")
+  cancelToken Bytes   @unique @map("cancel_token")
+  source      String  @default("web")
   notes       String?
 
   /// Set when enrolment happened after the cohort's first session, which is
@@ -1547,9 +1527,9 @@ model Enrollment {
   courseSeries CourseSeries @relation(fields: [courseSeriesId], references: [id], onDelete: Cascade)
   customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
-  bookings      Booking[]
-  payments      Payment[]
-  classCredits  ClassCredit[]
+  bookings     Booking[]
+  payments     Payment[]
+  classCredits ClassCredit[]
 
   @@index([organizationId])
   @@index([courseSeriesId])
@@ -1629,7 +1609,6 @@ enum WaitlistStatus {
 
 /**
  * Somebody who wanted a place and could not have one.
- *
  * The one point in the product where demand arrives, is refused, and would
  * otherwise leave no trace. A studio whose Saturday class fills every week
  * cannot currently answer "how many people did I turn away", which is exactly
@@ -1646,7 +1625,6 @@ model WaitlistEntry {
 
   /**
    * Queue order, assigned on joining and never renumbered.
-   *
    * Gaps are fine and expected — somebody withdrawing leaves a hole rather
    * than shuffling everyone up. Renumbering a queue under concurrent writes
    * is a lock-ordering problem nobody needs, and "you are third" only has to
@@ -1657,7 +1635,7 @@ model WaitlistEntry {
   /// The seat being held for them while they decide. Released on expiry.
   holdId String? @map("hold_id") @db.Uuid
 
-  offeredAt DateTime? @map("offered_at") @db.Timestamptz(3)
+  offeredAt      DateTime? @map("offered_at") @db.Timestamptz(3)
   /// When the offer lapses and the seat passes to the next person.
   offerExpiresAt DateTime? @map("offer_expires_at") @db.Timestamptz(3)
   notifiedAt     DateTime? @map("notified_at") @db.Timestamptz(3)
@@ -1702,22 +1680,18 @@ enum ClassCreditSource {
 
 /**
  * ONE seat, owed to a customer, redeemable against a class.
- *
  * The single entitlement currency in the system, deliberately. A missed course
  * session and a prepaid class pack produce exactly the same thing — a seat the
  * customer is owed — and the moment they are separate tables there are two
  * redemption paths, two double-spend guards, and a customer who cannot see one
  * balance. `source` records where it came from; nothing about spending it
  * cares.
- *
  * Modelled per-credit rather than as a counter because the questions a studio
  * asks are per-credit: when does this lapse, what did it come from, which
  * class was it spent on. A running total answers none of those and cannot
  * expire.
- *
  * ASSUMPTION, UNVALIDATED: a credit buys one seat in one class. A studio that
  * runs "three misses and you repeat the term" thinks in a different currency.
- *
  * For ABSENCE credits, one-per-absence is enforced by a partial unique index
  * on `source_booking_id` rather than left to code — that is what makes
  * issuance idempotent when a register is saved twice.
@@ -1763,7 +1737,6 @@ model ClassCredit {
 
 /**
  * What a studio sells: "ten classes for £400, valid six months".
- *
  * A product definition, not a purchase. Deactivating one must not disturb the
  * packs people already bought, which is why price and validity are COPIED onto
  * the purchase rather than read through — a studio raising its prices cannot
@@ -1786,7 +1759,6 @@ model ClassPack {
 
   /**
    * Optional restriction to one kind of class.
-   *
    * A studio selling "ten wheel classes" does not want them spent on a
    * £200 mobile party. Null means any class.
    */
@@ -1825,10 +1797,10 @@ model ClassPackPurchase {
   status PackPurchaseStatus @default(PENDING)
 
   /// Snapshotted from the pack at purchase, never read through. See ClassPack.
-  creditCount   Int     @map("credit_count")
-  pricePaidCents Int    @map("price_paid_cents")
-  validityDays  Int     @map("validity_days")
-  serviceTypeId String? @map("service_type_id") @db.Uuid
+  creditCount    Int     @map("credit_count")
+  pricePaidCents Int     @map("price_paid_cents")
+  validityDays   Int     @map("validity_days")
+  serviceTypeId  String? @map("service_type_id") @db.Uuid
 
   /// Set when payment lands and the credits are minted.
   issuedAt  DateTime? @map("issued_at") @db.Timestamptz(3)
@@ -1851,7 +1823,6 @@ model ClassPackPurchase {
 
 /**
  * The lifecycle a pot goes through.
- *
  * ASSUMPTION, UNVALIDATED: two firings, bisque then glaze, in that order. That
  * is the common studio path and matches the Phase 2 exit gate, but it is not
  * universal — single-fire, raku, and multiple glaze firings all exist. The
@@ -1890,13 +1861,12 @@ model Piece {
 
   /**
    * What the studio writes on the bottom of the pot.
-   *
    * Free text, not a generated code. Studios already have a system — initials,
    * a number, a coloured dot — and a product that insists on its own scheme
    * makes staff maintain two.
    */
-  label       String
-  description String?
+  label         String
+  description   String?
   /// Where it physically is. The single most-asked question in a studio.
   shelfLocation String? @map("shelf_location")
 
@@ -1932,7 +1902,6 @@ model Piece {
 
 /**
  * Every status change, kept forever.
- *
  * "Where is my mug" is answerable from `pieces.status`. "You said it was ready
  * three weeks ago" is not, and that is the conversation a studio actually
  * needs the record for.
@@ -1941,11 +1910,11 @@ model PieceEvent {
   id      String @id @default(uuid()) @db.Uuid
   pieceId String @map("piece_id") @db.Uuid
 
-  fromStatus PieceStatus? @map("from_status")
-  toStatus   PieceStatus  @map("to_status")
-  note       String?
+  fromStatus  PieceStatus? @map("from_status")
+  toStatus    PieceStatus  @map("to_status")
+  note        String?
   /// The membership that made the change, where a person made it.
-  actorUserId String? @map("actor_user_id") @db.Uuid
+  actorUserId String?      @map("actor_user_id") @db.Uuid
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -1973,13 +1942,11 @@ enum FiringStatus {
 
 /**
  * A kiln load.
- *
  * The kiln itself is already an exclusive Resource from Phase 0, and a firing
  * takes a ResourceAllocation over its whole span — so two firings cannot claim
  * one kiln, and the EXCLUDE constraint enforces that rather than application
  * code. This is why kilns were modelled as exclusive resources long before
  * firings existed.
- *
  * The span covers COOLING as well as FIRING, deliberately: a kiln full of
  * cooling work is not available, and a studio that books over that opens it
  * early and cracks the load.
@@ -2035,9 +2002,9 @@ model Booking {
   /// every booking carrying its id.
   enrollmentId String? @map("enrollment_id") @db.Uuid
 
-  locationId String? @map("location_id") @db.Uuid
+  locationId     String? @map("location_id") @db.Uuid
   /// Mobile bookings: the customer's address, geocoded at booking time.
-  serviceAddress Json? @map("service_address")
+  serviceAddress Json?   @map("service_address")
 
   startsAt DateTime @map("starts_at") @db.Timestamptz(3)
   endsAt   DateTime @map("ends_at") @db.Timestamptz(3)
@@ -2053,12 +2020,10 @@ model Booking {
 
   /**
    * What the person at the desk SAYS about the money. Not what was paid.
-   *
    * The truth about money is the `payments` rows and `paidCentsOf` over them;
    * this is a counter note, set by hand on a manual booking, and it CAN
    * disagree with them. That is a known cost, accepted deliberately, not an
    * oversight — read the migration before treating it as one.
-   *
    * Null on every booking the system creates itself. Only the manual path
    * writes it, so an absent value means "nobody claimed anything", which is
    * different from PENDING and must not be collapsed into it.
@@ -2069,7 +2034,6 @@ model Booking {
    * When the waiver was signed, not whether. A timestamp answers "did they,
    * and when" for the same storage as a boolean, and the studio asking about
    * a waiver is usually asking about a date.
-   *
    * This is the DESK'S record that paper was signed. It is not a waiver
    * feature — nothing collects, stores or renders a document, and the public
    * booking flow does not ask. That decision is still open.
@@ -2081,7 +2045,7 @@ model Booking {
 
   /// 32 random bytes. The plugin used md5(booking_id + email), which is
   /// guessable by anyone who knows the customer's email address.
-  cancelToken Bytes  @unique @map("cancel_token")
+  cancelToken Bytes @unique @map("cancel_token")
 
   /// G5 — the short handle a customer quotes on the phone.
   ///
@@ -2090,7 +2054,7 @@ model Booking {
   /// the secret: this is the opposite, the part that is safe to print.
   reference String? @db.Text
 
-  source      String @default("web")
+  source String @default("web")
 
   notes String?
 
@@ -2134,12 +2098,10 @@ model BookingHold {
 
   /**
    * A hold on a whole cohort rather than one class.
-   *
    * ONE row, holding seats in EVERY week of the course. Modelling it as N
    * per-session holds would mean the sweep could expire week three's hold
    * while weeks one and two stayed reserved, leaving a customer mid-payment
    * with a course they can no longer be enrolled on.
-   *
    * Mutually exclusive with sessionId — enforced by a CHECK constraint.
    */
   courseSeriesId String? @map("course_series_id") @db.Uuid
@@ -2149,7 +2111,7 @@ model BookingHold {
   startsAt DateTime @map("starts_at") @db.Timestamptz(3)
   endsAt   DateTime @map("ends_at") @db.Timestamptz(3)
 
-  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
   /// Set once the hold has been converted or released, so the expiry job is
   /// idempotent and a hold can never be released twice.
   releasedAt DateTime? @map("released_at") @db.Timestamptz(3)
@@ -2221,10 +2183,10 @@ model StaffTimeBlock {
 /// costs signups. The number we act on is "which page produced trials", and
 /// that comes from `organizations.signup_source`, not from following people.
 model MarketingEvent {
-  id   String @id @default(uuid()) @db.Uuid
+  id           String @id @default(uuid()) @db.Uuid
   /// YYYY-MM-DD, UTC.
-  day  String
-  path String
+  day          String
+  path         String
   /// Referrer HOST only, never the full URL — a full referrer can carry a
   /// search query or a private page title.
   ///
@@ -2260,7 +2222,7 @@ model CalendarConnection {
   organizationId String @map("organization_id") @db.Uuid
   staffId        String @unique @map("staff_id") @db.Uuid
 
-  provider String @default("google")
+  provider     String  @default("google")
   /// The Google account that was connected, shown so an instructor can tell
   /// which of their logins is in use.
   accountEmail String? @map("account_email")
@@ -2393,14 +2355,12 @@ enum NotificationStatus {
 /// run without ever handing the same message to two of them.
 /**
  * An invitation to join a studio (S9).
- *
  * Its own table rather than a `VerificationToken`, because that model hangs off
  * a `userId` and an invitee usually has no account yet. Creating a placeholder
  * User to hold the token was the alternative and is worse in two ways: it
  * leaves phantom rows for invitations nobody accepts, and `User.email` is
  * globally unique — so inviting somebody who already works at another studio
  * would collide with their real account.
- *
  * Modelling it properly also makes the questions an owner actually asks
  * answerable: who have I invited, who has not replied, and can I take it back.
  */
@@ -2442,13 +2402,11 @@ model Invitation {
 
 /**
  * A platform operator looking inside one studio, for a bounded window.
- *
  * The row exists so the session is a THING rather than just a token in
  * somebody's clipboard: it can be listed, ended early, and answered for
  * afterwards. A JWT alone would be none of those — stateless means
  * unrevokable, and "we issued something 25 minutes ago" is not an answer to
  * "who was in my studio".
- *
  * `authenticate` reads this row on every request carrying a support token, so
  * ending a session takes effect immediately rather than at expiry.
  */
@@ -2477,7 +2435,6 @@ model SupportSession {
 
   /**
    * Reads are COUNTED, not logged.
-   *
    * One audit row per read would bury the writes — a support session browsing a
    * calendar makes dozens of GETs and perhaps one change, and the log exists to
    * surface the change. So the reads accumulate here and the writes get their
@@ -2584,23 +2541,68 @@ enum SitePageStatus {
 
 /**
  * A page on a studio's public site, beyond the booking page itself.
- *
  * The booking page is NOT one of these. It is rendered from the studio's
  * services and availability by `booking-page.ts` and always exists; these are
  * the pages around it — an About, a Contact, a policies page. Modelling the
  * booking page as a row would mean a studio could delete the thing the
  * product is for.
- *
  * `path` is the segment after /p/, and the /p/ prefix is not cosmetic:
  * `/public/:slug/data`, `/availability` and `/services/:id/staff` are existing
  * routes, so an unprefixed page path would shadow the API its own booking page
  * calls. Namespacing costs a URL segment and removes the whole class of
  * collision, including from paths a studio invents later.
- *
  * `body` is plain text, escaped on render. No HTML, deliberately: a studio
  * owner pasting markup into a textarea is a stored-XSS hole on a page their
  * own customers visit, and this product has no reason to accept markup.
  */
+/// The machine-readable files the SEO team edits without a deploy.
+///
+/// SITEMAP_EXCLUSIONS is not itself served anywhere: it is one path per line
+/// (blank lines and `#` comments ignored) that /sitemap.xml leaves out. It
+/// lives here rather than in a table of its own so all three get the same
+/// editor, the same history and the same API, and so an exclusion list can be
+/// rolled back like anything else.
+enum SiteFileKey {
+  ROBOTS
+  LLMS
+  SITEMAP_EXCLUSIONS
+  /// Not a file the public fetches: the tracking and verification settings,
+  /// stored as JSON so that they inherit this table's history and rollback.
+  /// See marketing/tracking.ts.
+  TRACKING
+}
+
+/// One editable file. A row exists only once somebody saves: until then the
+/// public route serves the built-in default, so a fresh database and a
+/// never-edited one behave identically.
+model SiteFile {
+  key     SiteFileKey @id
+  content String
+
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedByEmail String   @map("updated_by_email")
+
+  revisions SiteFileRevision[]
+
+  @@map("site_files")
+}
+
+/// Every save keeps the text as it was before it, so a bad robots.txt is one
+/// click from undone.
+model SiteFileRevision {
+  id      String      @id @default(uuid()) @db.Uuid
+  key     SiteFileKey
+  content String
+
+  savedByEmail String   @map("saved_by_email")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  file SiteFile @relation(fields: [key], references: [key], onDelete: Cascade)
+
+  @@index([key, createdAt])
+  @@map("site_file_revisions")
+}
+
 model SitePage {
   id             String @id @default(uuid()) @db.Uuid
   organizationId String @map("organization_id") @db.Uuid
@@ -2631,16 +2633,13 @@ model SitePage {
 
 /**
  * Whether a studio wants a given automated message sent AT ALL.
- *
  * NOT `NotificationTemplate.isActive`, which is next door and looks like it
  * would do. That flag chooses between the studio's own wording and the
  * built-in text: turning it off still SENDS, it just sends the default. Two
  * fields because they answer different questions, and one of them is the
  * difference between a customer getting the wrong words and getting nothing.
- *
  * Per template key, not per channel, because that is the question an owner
  * asks — "do we send a 2-hour reminder" rather than "do we send it by SMS".
- *
  * ABSENT MEANS ON. No row is written until somebody turns something off, so
  * there is no backfill, and a template key added in a later release is live
  * for every existing studio without a migration remembering to enable it.
@@ -2696,10 +2695,10 @@ model Payment {
   /// A class pack is bought outright, against no booking at all.
   packPurchaseId String? @map("pack_purchase_id") @db.Uuid
 
-  kind       PaymentKind
-  amountCents Int        @map("amount_cents")
-  currency   String      @default("USD")
-  status     PaymentStatus @default(PENDING)
+  kind        PaymentKind
+  amountCents Int           @map("amount_cents")
+  currency    String        @default("USD")
+  status      PaymentStatus @default(PENDING)
 
   provider                  String  @default("stripe")
   providerCheckoutSessionId String? @unique @map("provider_checkout_session_id")
@@ -2716,9 +2715,9 @@ model Payment {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  booking      Booking?     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  enrollment   Enrollment?  @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  booking      Booking?           @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  enrollment   Enrollment?        @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
   packPurchase ClassPackPurchase? @relation(fields: [packPurchaseId], references: [id], onDelete: SetNull)
   refunds      Refund[]
 
@@ -2759,8 +2758,8 @@ model WebhookEvent {
   id             String  @id @default(uuid()) @db.Uuid
   organizationId String? @map("organization_id") @db.Uuid
 
-  provider String @default("stripe")
-  eventId  String @map("event_id")
+  provider  String @default("stripe")
+  eventId   String @map("event_id")
   eventType String @map("event_type")
 
   processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
@@ -2878,14 +2877,19 @@ enum BlogPostStatus {
 /// A post is public when status = PUBLISHED and published_at <= now().
 /// A PUBLISHED post with a future published_at is SCHEDULED; no job flips it,
 /// the public queries simply start returning it when its time comes.
+enum BlogSchemaMode {
+  EXTEND
+  REPLACE
+}
+
 model BlogPost {
-  id      String         @id @default(uuid()) @db.Uuid
-  slug    String         @unique
-  status  BlogPostStatus @default(DRAFT)
-  title   String
-  excerpt String         @default("")
+  id          String         @id @default(uuid()) @db.Uuid
+  slug        String         @unique
+  status      BlogPostStatus @default(DRAFT)
+  title       String
+  excerpt     String         @default("")
   /// Sanitised on save AND again on render.
-  contentHtml String @default("") @map("content_html")
+  contentHtml String         @default("") @map("content_html")
 
   publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -2900,13 +2904,35 @@ model BlogPost {
   coverHeight   Int?    @map("cover_height")
   ogImageUrl    String? @map("og_image_url")
 
-  seoTitle        String  @default("") @map("seo_title")
-  metaDescription String  @default("") @map("meta_description")
-  canonicalUrl    String? @map("canonical_url")
-  noindex         Boolean @default(false)
+  seoTitle          String  @default("") @map("seo_title")
+  metaDescription   String  @default("") @map("meta_description")
+  /// Open Graph and X card text. Empty falls back to the SEO title and the
+  /// meta description, which is what a post wants unless someone says
+  /// otherwise, so these are an override and never a second thing to fill in.
+  socialTitle       String  @default("") @map("social_title")
+  socialDescription String  @default("") @map("social_description")
+  canonicalUrl      String? @map("canonical_url")
+  noindex           Boolean @default(false)
+  /// Separate from noindex: "do not index this page" and "do not follow the
+  /// links on it" are different instructions, and a page is often one without
+  /// the other.
+  nofollow          Boolean @default(false)
+  /// Editorial guidance only. Never rendered, never a meta keywords tag —
+  /// search engines stopped reading those two decades ago. It lives on the
+  /// post rather than in one writer's browser so the whole desk sees it.
+  focusKeyword      String  @default("") @map("focus_keyword")
+
+  /// Hand-written JSON-LD for this post, as typed. Stored unparsed so a draft
+  /// can be saved half-written; the admin API refuses to publish a post whose
+  /// text does not parse, and the renderer falls back to the generated blocks
+  /// if one ever slips through. See core/schema.ts.
+  schemaJson     String         @default("") @map("schema_json")
+  /// EXTEND: a custom block replaces the generated block of the same @type,
+  /// and the rest are added. REPLACE: the generated blocks are dropped.
+  schemaMode     BlogSchemaMode @default(EXTEND) @map("schema_mode")
   /// [{ q, a }] — rendered under the post and as FAQPage JSON-LD.
-  faqs            Json    @default("[]")
-  readingMinutes  Int     @default(1) @map("reading_minutes")
+  faqs           Json           @default("[]")
+  readingMinutes Int            @default(1) @map("reading_minutes")
 
   author    BlogAuthor?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
   category  BlogCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -2925,16 +2951,36 @@ model BlogAuthor {
   name      String
   /// Short job title shown under the name, e.g. "Studio operations writer".
   role      String  @default("")
+  /// Free text, shown on the author page and the author box, e.g.
+  /// "Kolkata, West Bengal". Stored exactly as typed — capitalisation is the
+  /// author's own. Empty means the public pages show no location at all.
+  location  String  @default("")
   bio       String  @default("")
   avatarUrl String? @map("avatar_url")
   /// Optional link to a login. An author page is an expertise signal for
   /// search; the author does not need an account to have one.
   userId    String? @map("user_id") @db.Uuid
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   posts     BlogPost[]
+  redirects BlogAuthorRedirect[]
 
   @@map("blog_authors")
+}
+
+/// An author page keeps its old addresses working after a rename, the same way
+/// a post does. Separate from BlogRedirect rather than a nullable postId on it,
+/// so the post FK stays required and neither table can hold a row that points
+/// at nothing.
+model BlogAuthorRedirect {
+  id       String @id @default(uuid()) @db.Uuid
+  fromSlug String @unique @map("from_slug")
+  authorId String @map("author_id") @db.Uuid
+
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  author    BlogAuthor @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@map("blog_author_redirects")
 }
 
 model BlogCategory {
@@ -2988,14 +3034,14 @@ model BlogRedirect {
 /// post. Written by every save that changes either; restoring one is itself
 /// a save, so it can be undone the same way.
 model BlogRevision {
-  id          String   @id @default(uuid()) @db.Uuid
-  postId      String   @map("post_id") @db.Uuid
-  title       String
-  contentHtml String   @map("content_html")
+  id            String   @id @default(uuid()) @db.Uuid
+  postId        String   @map("post_id") @db.Uuid
+  title         String
+  contentHtml   String   @map("content_html")
   /// Snapshot, no FK — same reasoning as platform_audit_log.actor_email.
-  savedByUserId String @map("saved_by_user_id") @db.Uuid
-  savedByEmail  String @map("saved_by_email")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  savedByUserId String   @map("saved_by_user_id") @db.Uuid
+  savedByEmail  String   @map("saved_by_email")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   post BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
 

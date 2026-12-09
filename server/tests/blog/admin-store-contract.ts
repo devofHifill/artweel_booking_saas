@@ -37,8 +37,14 @@ export function postWrite(over: Partial<BlogPostWrite> = {}): BlogPostWrite {
     ogImageUrl: null,
     seoTitle: '',
     metaDescription: '',
+    socialTitle: '',
+    socialDescription: '',
     canonicalUrl: null,
     noindex: false,
+    nofollow: false,
+    focusKeyword: '',
+    schemaJson: '',
+    schemaMode: 'EXTEND',
     faqs: [],
     ...over,
   };
@@ -57,7 +63,7 @@ export function runBlogAdminStoreContract(name: string, setup: AdminContractSetu
     });
 
     it('creates a draft with its relations, a first revision and an audit event', async () => {
-      const author = await admin.createAuthor({ slug: 'maya', name: 'Maya', role: 'Writer', bio: '', avatarUrl: null }, EDITOR);
+      const author = await admin.createAuthor({ slug: 'maya', name: 'Maya', role: 'Writer', location: '', bio: '', avatarUrl: null }, EDITOR);
       const cat = await admin.createCategory({ slug: 'ops', name: 'Operations', description: '' }, EDITOR);
       const post = await admin.create(
         postWrite({
@@ -85,7 +91,7 @@ export function runBlogAdminStoreContract(name: string, setup: AdminContractSetu
         expect(await admin.get(id)).toBeNull();
         expect(await admin.revisions(id)).toEqual([]);
         expect(await admin.revision(id, id)).toBeNull();
-        expect(await admin.updateAuthor(id, { slug: 'x', name: 'X', role: '', bio: '', avatarUrl: null }, EDITOR)).toBeNull();
+        expect(await admin.updateAuthor(id, { slug: 'x', name: 'X', role: '', location: '', bio: '', avatarUrl: null }, EDITOR)).toBeNull();
         expect(await admin.removeAuthor(id, EDITOR)).toBe(false);
         expect(await admin.updateCategory(id, { slug: 'x', name: 'X', description: '' }, EDITOR)).toBeNull();
         expect(await admin.removeCategory(id, EDITOR)).toBe(false);
@@ -187,8 +193,8 @@ export function runBlogAdminStoreContract(name: string, setup: AdminContractSetu
     });
 
     it('authors and categories: counts, slug checks, and deleting one keeps its posts', async () => {
-      const a = await admin.createAuthor({ slug: 'maya', name: 'maya', role: '', bio: '', avatarUrl: null }, EDITOR);
-      await admin.createAuthor({ slug: 'ben', name: 'Ben', role: '', bio: '', avatarUrl: null }, EDITOR);
+      const a = await admin.createAuthor({ slug: 'maya', name: 'maya', role: '', location: '', bio: '', avatarUrl: null }, EDITOR);
+      await admin.createAuthor({ slug: 'ben', name: 'Ben', role: '', location: '', bio: '', avatarUrl: null }, EDITOR);
       const c = await admin.createCategory({ slug: 'ops', name: 'Operations', description: '' }, EDITOR);
       const post = await admin.create(postWrite({ authorId: a.id, categoryId: c.id, tags: ['Kiln'] }), EDITOR);
 
@@ -200,7 +206,7 @@ export function runBlogAdminStoreContract(name: string, setup: AdminContractSetu
       expect(await admin.categorySlugTaken('ops', c.id)).toBe(false);
       expect(await admin.categorySlugTaken('nope')).toBe(false);
 
-      const renamed = await admin.updateAuthor(a.id, { slug: 'maya-o', name: 'Maya O', role: 'Editor', bio: 'Bio', avatarUrl: null }, EDITOR);
+      const renamed = await admin.updateAuthor(a.id, { slug: 'maya-o', name: 'Maya O', role: 'Editor', location: '', bio: 'Bio', avatarUrl: null }, EDITOR);
       expect(renamed).toMatchObject({ id: a.id, slug: 'maya-o', role: 'Editor' });
       expect((await admin.get(post.id))!.author?.slug).toBe('maya-o');
 
@@ -210,6 +216,105 @@ export function runBlogAdminStoreContract(name: string, setup: AdminContractSetu
       expect(after.author).toBeNull();
       expect(after.category).toBeNull();
       expect((await admin.list({ page: 1, perPage: 10, authorId: a.id }, new Date())).total).toBe(0);
+    });
+
+    it('stores the custom schema exactly as typed, broken or not', async () => {
+      /*
+        The store must not validate: a draft autosaves while it is being
+        written, and half a JSON block is the normal state of the field for as
+        long as somebody is typing. The admin API refuses the publish; the
+        renderer ignores text that will not parse. The store just remembers.
+      */
+      const post = await admin.create(
+        postWrite({ slug: 'schema-post', schemaJson: '{ "@type": "HowTo", ', schemaMode: 'REPLACE' }),
+        EDITOR,
+      );
+      expect(post).toMatchObject({ schemaJson: '{ "@type": "HowTo", ', schemaMode: 'REPLACE' });
+      expect(await admin.get(post.id)).toMatchObject({
+        schemaJson: '{ "@type": "HowTo", ',
+        schemaMode: 'REPLACE',
+      });
+
+      const fixed = await admin.update(
+        post.id,
+        postWrite({ slug: 'schema-post', schemaJson: '{"@type":"HowTo","name":"A"}', schemaMode: 'EXTEND' }),
+        EDITOR,
+        {},
+      );
+      expect(fixed).toMatchObject({ schemaJson: '{"@type":"HowTo","name":"A"}', schemaMode: 'EXTEND' });
+    });
+
+    it('starts a post with no custom schema', async () => {
+      const post = await admin.create(postWrite({ slug: 'plain-post' }), EDITOR);
+
+      expect(post.schemaJson).toBe('');
+      expect(post.schemaMode).toBe('EXTEND');
+    });
+
+    it('stores the SEO fields, and keeps the focus keyword off the public post', async () => {
+      const post = await admin.create(
+        postWrite({
+          slug: 'seo-fields',
+          seoTitle: 'What search sees',
+          metaDescription: 'The search description.',
+          socialTitle: 'What a scroller sees',
+          socialDescription: 'The social description.',
+          nofollow: true,
+          focusKeyword: 'kiln shelf',
+        }),
+        EDITOR,
+      );
+      expect(post).toMatchObject({
+        seoTitle: 'What search sees',
+        socialTitle: 'What a scroller sees',
+        socialDescription: 'The social description.',
+        nofollow: true,
+        focusKeyword: 'kiln shelf',
+      });
+
+      // Reading it back gives the same values, not the defaults.
+      expect(await admin.get(post.id)).toMatchObject({
+        socialTitle: 'What a scroller sees',
+        nofollow: true,
+        focusKeyword: 'kiln shelf',
+      });
+
+      // The public read model carries what renders and nothing more: the
+      // keyword is the desk's note to itself.
+      await admin.setStatus(post.id, 'PUBLISHED', new Date(Date.now() - 60_000), EDITOR, 'blog.post.publish');
+      const seen = await store.getPublishedBySlug('seo-fields', new Date());
+      expect(seen).toMatchObject({ socialTitle: 'What a scroller sees', nofollow: true });
+      expect(seen).not.toHaveProperty('focusKeyword');
+    });
+
+    it('an author keeps their location as typed, and a rename leaves a redirect', async () => {
+      const write = (slug: string, location: string) => ({
+        slug,
+        name: 'Maya Ortiz',
+        role: 'Studio operations writer',
+        location,
+        bio: '',
+        avatarUrl: null,
+      });
+
+      const a = await admin.createAuthor(write('maya', 'Kolkata, West Bengal'), EDITOR);
+      // The slug is the only field that is a URL, so the only one lower-cased.
+      expect(a.location).toBe('Kolkata, West Bengal');
+      expect(a.role).toBe('Studio operations writer');
+      expect(await store.findAuthorRedirect('maya')).toBeNull();
+
+      const renamed = await admin.updateAuthor(a.id, write('maya-ortiz', 'Kolkata, West Bengal'), EDITOR);
+      expect(renamed!.location).toBe('Kolkata, West Bengal');
+      expect(await store.findAuthorRedirect('maya')).toBe('maya-ortiz');
+
+      // Renamed back: that address is the author's own again, not a redirect
+      // pointing at itself.
+      await admin.updateAuthor(a.id, write('maya', ''), EDITOR);
+      expect(await store.findAuthorRedirect('maya')).toBeNull();
+      expect(await store.findAuthorRedirect('maya-ortiz')).toBe('maya');
+
+      // Clearing the location empties it rather than keeping the old value.
+      expect((await admin.listAuthors()).find((x) => x.id === a.id)!.location).toBe('');
     });
   });
 }

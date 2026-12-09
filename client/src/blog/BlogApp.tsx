@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { api, BlogShell, EDITOR_BASE, Icon, LoadingRegion, NoBlogAccess, SkeletonList } from './host';
+import type { ReactNode } from 'react';
 import type { BlogMe } from './types';
 import Posts from './Posts';
 import PostEditor from './PostEditor';
@@ -24,7 +25,20 @@ export function useBlogMe(): BlogMe {
   return me;
 }
 
-export default function BlogApp() {
+/**
+ * Room for the host's own screens in this shell.
+ *
+ * BookAIHub puts the site's robots.txt, llms.txt and sitemap settings here.
+ * They are the host's: every platform has its own, and a blog mounted on a
+ * site that manages its own crawl rules must not acquire an editor for them.
+ * Shown to editors only, after the blog's own entries.
+ */
+export type BlogAppExtras = {
+  nav: ReactNode;
+  routes: ReactNode;
+};
+
+export default function BlogApp({ extras }: { extras?: BlogAppExtras } = {}) {
   const [me, setMe] = useState<BlogMe | null>(null);
   const [state, setState] = useState<'checking' | 'allowed' | 'denied'>('checking');
 
@@ -80,6 +94,7 @@ export default function BlogApp() {
                   <Icon name="packs" />
                   Categories
                 </NavLink>
+                {extras?.nav}
               </>
             )}
           </nav>
@@ -91,6 +106,7 @@ export default function BlogApp() {
           <Route path={`${EDITOR_BASE}/posts/:id`} element={<PostEditor />} />
           {editor && <Route path={`${EDITOR_BASE}/authors`} element={<Authors />} />}
           {editor && <Route path={`${EDITOR_BASE}/categories`} element={<Categories />} />}
+          {editor && extras?.routes}
           <Route path="*" element={<Navigate to={EDITOR_BASE} replace />} />
         </Routes>
       </BlogShell>

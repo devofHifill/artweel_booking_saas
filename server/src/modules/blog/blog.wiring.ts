@@ -61,7 +61,8 @@ export const blogConfig: BlogConfig = {
   locale: 'en-US',
   perPage: 12,
   store: prismaBlogStore(prisma),
-  layout: ({ headTags, css, body }) => renderSiteShell({ headTags, css: css + HOST_CSS, body }),
+  layout: ({ headTags, css, body, preview }) =>
+    renderSiteShell({ headTags, css: css + HOST_CSS, body, tracking: !preview }),
   ctaBlocks: {
     'start-trial': {
       label: 'Start free trial',
