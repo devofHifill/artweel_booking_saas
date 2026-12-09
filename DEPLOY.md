@@ -125,11 +125,15 @@ In the Stripe dashboard with **Test mode** on:
 1. **Developers → API keys** → copy the **Secret key** (`sk_test_…`).
 2. **Workbench → Webhooks → Create destination**, twice — once per scope above.
    For each:
-   - **API version: the same for both destinations.** `2025-01-27.acacia` and
-     `2026-07-29.dahlia` (what the live destinations use) both work — the
-     handlers read fields from where either version puts them. Stripe renders
-     event payloads at the destination's version, so a version newer than
-     dahlia should be checked against the handlers before it is chosen.
+   - **API version: any `*.dahlia`, the same for both destinations.** Stripe
+     puts breaking changes only in the first version of a release train, so
+     any Dahlia version works, as does `2025-01-27.acacia` — the handlers read
+     fields from where either puts them. `2026-08-26.dahlia` was checked
+     against the handlers on 2026-12-09. Stripe renders event payloads at the
+     destination's version, so both must match each other, and anything that
+     is not a Dahlia version — a `.preview` version, or a newer release train
+     such as Endive — must be checked against the handlers before it is
+     chosen.
    - Destination type: **Webhook endpoint**
    - URL: `https://artweel.fillforge.cloud/webhooks/stripe`
    - Select the events listed for that scope
