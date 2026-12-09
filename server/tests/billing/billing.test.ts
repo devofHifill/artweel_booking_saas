@@ -501,8 +501,8 @@ describe('onboarding', () => {
 describe('a subscription event at our destinations’ API version', () => {
   /**
    * From 2025-03-31.basil Stripe reports the period end on each subscription
-   * item, not on the subscription. Our destinations run on 2026-07-29.dahlia,
-   * so reading only the top level stored no renewal date at all.
+   * item, not on the subscription. Our destinations run a Dahlia version, so
+   * reading only the top level stored no renewal date at all.
    */
   it('takes the renewal date from the item when the top level has none', async () => {
     await prisma.organization.update({

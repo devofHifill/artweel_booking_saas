@@ -511,8 +511,9 @@ fetch a page in order to see the noindex. Remove it when the naming decision is
 settled.
 
 **Stripe needs two event destinations**, both pointing at
-`{PUBLIC_URL}/webhooks/stripe`, API version `2025-01-27.acacia` to match the SDK
-pin:
+`{PUBLIC_URL}/webhooks/stripe`, on the same API version as each other — any
+`*.dahlia` or `2025-01-27.acacia` (it does not have to match the SDK pin; see
+`docs/STRIPE-SETUP-GUIDE.md` A4):
 
 | Scope | Events |
 |---|---|

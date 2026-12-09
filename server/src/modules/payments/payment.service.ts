@@ -1167,7 +1167,8 @@ async function onSubscriptionEvent(event: WebhookEvent) {
     status: event.type === 'customer.subscription.deleted' ? 'canceled' : data.status,
     customerId: data.customer,
     // Top level up to API version 2025-01-27.acacia; from 2025-03-31.basil
-    // Stripe moved it onto each item. Our destinations run on 2026-07-29.dahlia.
+    // Stripe moved it onto each item. Our destinations run a Dahlia version,
+    // so in practice it arrives on the item; both are read so either works.
     currentPeriodEnd:
       data.current_period_end ?? data.items?.data?.[0]?.current_period_end ?? null,
     planId: data.metadata?.planId,

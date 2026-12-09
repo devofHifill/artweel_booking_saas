@@ -92,13 +92,15 @@ Stripe scopes each destination to **either** "Your account" **or** "Connected ac
 |---|---|---|
 | Name (suggested) | `bookaihub-live-platform` | `bookaihub-live-connect` |
 | Events from | **Your account** | **Connected accounts** |
-| API version | **`2026-07-29.dahlia`** | **`2026-07-29.dahlia`** |
+| API version | **any `*.dahlia`** — newest offered | **the same one as destination 1** |
 | Destination type | Webhook endpoint | Webhook endpoint |
 | URL | `https://bookaihub.com/webhooks/stripe` | `https://bookaihub.com/webhooks/stripe` |
 | Events | `customer.subscription.created`<br>`customer.subscription.updated`<br>`customer.subscription.deleted`<br>`invoice.payment_succeeded`<br>`invoice.payment_failed` | `checkout.session.completed`<br>`checkout.session.expired`<br>`account.updated` |
 
 - The URL is `PUBLIC_URL` + `/webhooks/stripe`. **Not** `/api/webhooks/…`, and not the `app.` host.
-- The webhook handlers read every field from where `2026-07-29.dahlia` puts it. `2025-01-27.acacia` also works. What matters is that **both destinations use the same version**, because Stripe shapes each payload by its destination's version. A new or replacement destination should match the existing one. This is separate from the version the server uses for its own calls to Stripe; the two do not need to match.
+- **API version: any Dahlia version, and the same one on both.** Stripe adds a monthly version and puts breaking changes only in the first version of a release train, so every `*.dahlia` in the dropdown works — take the newest one offered. `2026-07-29.dahlia` was the newest when this guide was written; by 2026-12-09 the dashboard offered `2026-08-26.dahlia` instead, which was checked against the handlers that day. `2025-01-27.acacia` works too. The handlers read every field from where dahlia puts it, including a subscription's renewal date, which moved onto its items in `2025-03-31.basil`.
+- Three cautions about that version. **Both destinations must agree**, and a replacement must match the one it replaces, because Stripe shapes each payload by its own destination's version. **A `.preview` version is not a Dahlia version** — previews do carry breaking changes (`2026-07-29.preview` renamed a Checkout Session field, `2026-08-26.preview` removed PaymentIntent ones) and must be checked against the handlers first. **A newer release train** (Endive and later) is a new set of breaking changes and must be checked the same way.
+- The destination version is separate from the version the server uses for its own calls to Stripe; the two do not need to match, and for the Node SDK Stripe does not require it.
 - Pick exactly the events above. A destination subscribed to something else (for example `account.external_account.updated` instead of `account.updated`) looks healthy and never delivers what we need.
 - After creating each one, open it and **Reveal** the **Signing secret** (`whsec_…`). Note which secret belongs to which destination.
 
