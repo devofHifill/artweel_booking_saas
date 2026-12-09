@@ -65,6 +65,7 @@ button.danger-fill:hover { background: var(--danger); filter: brightness(.92); }
 .blog-counter.muted { color: var(--muted); }
 .blog-checks { list-style: none; padding: 0; margin: 8px 0 0; font-size: .85rem; }
 .blog-checks li { padding: 2px 0; }
+.blog-checks li.warn { color: var(--warn); }
 
 .blog-serp { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 6px; background: var(--card); font-family: Arial, sans-serif; }
 .blog-serp-url { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -127,3 +128,40 @@ button.blog-lib-item.on { border-color: var(--clay); box-shadow: 0 0 0 2px var(-
 .blog-admin .tabs { overflow-y: hidden; }
 /* The identity sits on the dark sidebar. */
 .blog-admin .admin-who strong { color: #e2e8f0; }
+
+/* --- Custom JSON-LD on a post -------------------------------------------- */
+
+.blog-code,
+.blog-code-view {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.blog-code {
+  width: 100%;
+  /* A JSON block is read by its indentation; wrapping it hides the shape. */
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  resize: vertical;
+}
+
+.blog-code-view {
+  max-height: 260px;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 10px;
+  background: var(--b-soft, #f6f7f9);
+  border-radius: 8px;
+  white-space: pre;
+}
+
+.blog-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 10px 0 8px;
+}

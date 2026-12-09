@@ -7,6 +7,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
+import type { BlogAppExtras } from './blog/BlogApp';
 import { api } from './lib/api';
 import { useAuth, useActiveOrg, useOrgBase } from './lib/auth';
 import Login from './pages/Login';
@@ -52,6 +53,39 @@ import { useShellSummary } from './lib/useShellSummary';
 
 /* The blog editor carries TipTap; only blog writers should download it. */
 const BlogApp = lazy(() => import('./blog/BlogApp'));
+const RobotsFile = lazy(() => import('./blog/SiteFiles').then((m) => ({ default: m.RobotsFile })));
+const LlmsFile = lazy(() => import('./blog/SiteFiles').then((m) => ({ default: m.LlmsFile })));
+const SitemapSettings = lazy(() => import('./blog/SiteFiles').then((m) => ({ default: m.SitemapSettings })));
+const Tracking = lazy(() => import('./blog/Tracking').then((m) => ({ default: m.Tracking })));
+
+/*
+  BookAIHub's own screens inside the blog editor's shell: the site's
+  robots.txt, llms.txt, sitemap settings and tracking tags. They are not part
+  of the portable blog — every platform has its own crawl rules and its own
+  analytics — so they plug in here rather than living in the blog module.
+  Editors only; BlogApp enforces that, and the server enforces it again
+  (plus a platform grant for the custom code boxes).
+*/
+const BLOG_EXTRAS: BlogAppExtras = {
+  nav: (
+    <>
+      <p className="nav-group">Site SEO</p>
+      <NavLink to="/blog-editor/robots">robots.txt</NavLink>
+      <NavLink to="/blog-editor/llms">llms.txt</NavLink>
+      <NavLink to="/blog-editor/sitemap">Sitemap</NavLink>
+      <p className="nav-group">Settings</p>
+      <NavLink to="/blog-editor/tracking">Tracking</NavLink>
+    </>
+  ),
+  routes: (
+    <>
+      <Route path="/blog-editor/robots" element={<RobotsFile />} />
+      <Route path="/blog-editor/llms" element={<LlmsFile />} />
+      <Route path="/blog-editor/sitemap" element={<SitemapSettings />} />
+      <Route path="/blog-editor/tracking" element={<Tracking />} />
+    </>
+  ),
+};
 const WriterSignUp = lazy(() => import('./blog/WriterSignUp'));
 
 export default function App() {
@@ -175,7 +209,7 @@ export default function App() {
   if (location.pathname.startsWith('/blog-editor')) {
     return (
       <Suspense fallback={<div className="empty">Loading…</div>}>
-        <BlogApp />
+        <BlogApp extras={BLOG_EXTRAS} />
       </Suspense>
     );
   }

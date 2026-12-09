@@ -4962,3 +4962,40 @@ button.link.danger-text { color: var(--danger); }
 /* Delete activity dialog: what goes with it. */
 .delete-impact { margin: 4px 0 10px; padding-left: 20px; }
 .delete-impact li { margin: 2px 0; }
+
+/* ---------------------------------------------------------------------------
+   The site's machine-readable files: robots.txt, llms.txt and the sitemap's
+   exclusion list, edited inside the blog editor's shell (blog/SiteFiles.tsx).
+   Host-owned, so the styles live here rather than in the portable blog.css.
+   --------------------------------------------------------------------------- */
+.site-code {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  /* A crawl rule is one line: wrapping it would hide where a line really ends. */
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  resize: vertical;
+  tab-size: 2;
+}
+
+/* A destructive confirmation should not look like an ordinary primary action. */
+button.primary.danger { background: var(--danger, #b4442f); border-color: var(--danger, #b4442f); color: #fff; }
+
+.site-problems { list-style: none; margin: 10px 0; padding: 0; font-size: 13px; }
+.site-problems li { padding: 2px 0; }
+.site-problems li.bad { color: var(--danger, #b4442f); }
+.site-problems li.warn { color: var(--warn, #9a6b12); }
+
+.site-revisions { list-style: none; margin: 0; padding: 0; }
+.site-revisions li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.site-revisions li:last-child { border-bottom: 0; }

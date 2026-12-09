@@ -14,7 +14,16 @@ export interface HeadInput {
   canonical: string;
   /** False for drafts in preview, tag pages and posts marked noindex. */
   index: boolean;
+  /**
+   * Whether engines may follow the links on the page. Separate from `index`,
+   * because the two instructions are independent. Defaults to true: only a
+   * post that asks for nofollow gets it.
+   */
+  follow?: boolean;
   ogType: 'website' | 'article';
+  /** Share-card overrides. Empty or absent falls back to title/description. */
+  socialTitle?: string;
+  socialDescription?: string;
   image?: string | null;
   imageAlt?: string;
   imageWidth?: number;
@@ -36,21 +45,27 @@ export function headTags(cfg: BlogConfig, h: HeadInput): string {
     const url = absoluteUrl(cfg, fallback.url);
     h = { ...h, image: url, imageWidth: fallback.width, imageHeight: fallback.height, imageAlt: fallback.alt };
   }
+  // A share card falls back to what search sees, so nobody has to fill in the
+  // same words twice to get a sensible card.
+  const socialTitle = h.socialTitle || h.title;
+  const socialDescription = h.socialDescription || h.description;
+  const follow = h.follow ?? true;
+  const robots = `${h.index ? 'index' : 'noindex'}, ${follow ? 'follow' : 'nofollow'}${h.index ? ', max-image-preview:large' : ''}`;
   const tags: string[] = [
     `<title>${escapeHtml(h.title)}</title>`,
     `<meta name="description" content="${escapeHtml(h.description)}">`,
     `<link rel="canonical" href="${escapeHtml(h.canonical)}">`,
-    `<meta name="robots" content="${h.index ? 'index, follow, max-image-preview:large' : 'noindex, follow'}">`,
+    `<meta name="robots" content="${robots}">`,
     `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(cfg.blogTitle)}" href="${escapeHtml(h.rssUrl)}">`,
     `<meta property="og:type" content="${h.ogType}">`,
     `<meta property="og:site_name" content="${escapeHtml(cfg.siteName)}">`,
     `<meta property="og:locale" content="${escapeHtml(cfg.locale.replace('-', '_'))}">`,
     `<meta property="og:url" content="${escapeHtml(h.canonical)}">`,
-    `<meta property="og:title" content="${escapeHtml(h.title)}">`,
-    `<meta property="og:description" content="${escapeHtml(h.description)}">`,
+    `<meta property="og:title" content="${escapeHtml(socialTitle)}">`,
+    `<meta property="og:description" content="${escapeHtml(socialDescription)}">`,
     `<meta name="twitter:card" content="${h.image ? 'summary_large_image' : 'summary'}">`,
-    `<meta name="twitter:title" content="${escapeHtml(h.title)}">`,
-    `<meta name="twitter:description" content="${escapeHtml(h.description)}">`,
+    `<meta name="twitter:title" content="${escapeHtml(socialTitle)}">`,
+    `<meta name="twitter:description" content="${escapeHtml(socialDescription)}">`,
   ];
   if (h.image) {
     tags.push(
@@ -93,7 +108,7 @@ export function absoluteUrl(cfg: BlogConfig, url: string | null): string | null 
   return url.startsWith('/') ? `${cfg.baseUrl}${url}` : url;
 }
 
-export function breadcrumbLd(items: { name: string; url: string }[]): unknown {
+export function breadcrumbLd(items: { name: string; url: string }[]): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -106,7 +121,7 @@ export function breadcrumbLd(items: { name: string; url: string }[]): unknown {
   };
 }
 
-export function postLd(cfg: BlogConfig, post: BlogPost, canonical: string): unknown {
+export function postLd(cfg: BlogConfig, post: BlogPost, canonical: string): Record<string, unknown> {
   const image = absoluteUrl(cfg, post.ogImageUrl ?? post.cover?.url ?? null);
   return {
     '@context': 'https://schema.org',
@@ -138,7 +153,7 @@ export function postLd(cfg: BlogConfig, post: BlogPost, canonical: string): unkn
   };
 }
 
-export function faqLd(faqs: BlogFaq[]): unknown {
+export function faqLd(faqs: BlogFaq[]): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -150,7 +165,7 @@ export function faqLd(faqs: BlogFaq[]): unknown {
   };
 }
 
-export function blogLd(cfg: BlogConfig): unknown {
+export function blogLd(cfg: BlogConfig): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'Blog',

@@ -338,6 +338,47 @@ describe('preview links', () => {
   });
 });
 
+describe('the SEO panel fields', () => {
+  it('saves the share text, nofollow and the focus keyword, and gives them back', async () => {
+    const post = await draft(writer);
+    const res = await api(writer).patch(`/posts/${post.id}`, {
+      seoTitle: 'Pricing a pottery class',
+      metaDescription: 'What a searcher reads.',
+      socialTitle: 'Something punchier',
+      socialDescription: 'What a scroller reads.',
+      nofollow: true,
+      focusKeyword: 'pottery class pricing',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.post).toMatchObject({
+      socialTitle: 'Something punchier',
+      socialDescription: 'What a scroller reads.',
+      nofollow: true,
+      focusKeyword: 'pottery class pricing',
+    });
+
+    // Re-reading gives the same values, so the keyword is the desk's and not
+    // one writer's browser.
+    const again = (await api(editor).get(`/posts/${post.id}`)).body.post;
+    expect(again.focusKeyword).toBe('pottery class pricing');
+    expect(again.socialTitle).toBe('Something punchier');
+  });
+
+  it('a new post starts with every SEO field empty', async () => {
+    const post = await draft(writer);
+    const body = (await api(writer).get(`/posts/${post.id}`)).body.post;
+    expect(body).toMatchObject({
+      seoTitle: '',
+      metaDescription: '',
+      socialTitle: '',
+      socialDescription: '',
+      noindex: false,
+      nofollow: false,
+      focusKeyword: '',
+    });
+  });
+});
+
 describe('authors and categories', () => {
   it('an editor manages them; a duplicate address is refused; deleting an author keeps the post', async () => {
     const a = await api(editor).post('/authors', { name: 'Maya Ortiz', role: 'Writer' });
@@ -355,6 +396,33 @@ describe('authors and categories', () => {
     const after = (await api(editor).get(`/posts/${post.id}`)).body.post;
     expect(after.author).toBeNull();
     expect(after.category.name).toBe('Pricing & Money');
+  });
+
+  it('keeps an author location exactly as typed, and lower-cases only the slug', async () => {
+    const made = await api(editor).post('/authors', {
+      name: 'Steve Boyle',
+      role: 'SEO Lead',
+      location: 'Kolkata, West Bengal',
+    });
+    expect(made.status).toBe(201);
+    expect(made.body.author.location).toBe('Kolkata, West Bengal');
+    expect(made.body.author.role).toBe('SEO Lead');
+    expect(made.body.author.slug).toBe('steve-boyle');
+
+    // Re-reading it gives the same text back, so nothing lower-cases on save.
+    const listed = (await api(editor).get('/authors')).body.items.find(
+      (x: { id: string }) => x.id === made.body.author.id,
+    );
+    expect(listed.location).toBe('Kolkata, West Bengal');
+
+    // An explicit upper-case slug is still a URL, so it comes back lower-cased.
+    const patched = await api(editor).patch(`/authors/${made.body.author.id}`, {
+      name: 'Steve Boyle',
+      slug: 'Steve-B',
+      location: 'Kolkata, West Bengal',
+    });
+    expect(patched.body.author.slug).toBe('steve-b');
+    expect(patched.body.author.location).toBe('Kolkata, West Bengal');
   });
 });
 
@@ -392,5 +460,81 @@ describe('images', () => {
     const jpeg = await request(app).get(og![1]!);
     expect(jpeg.status).toBe(200);
     expect(jpeg.headers['content-type']).toContain('image/jpeg');
+  });
+});
+
+describe('custom structured data', () => {
+  const HOWTO = JSON.stringify({ '@type': 'HowTo', name: 'Price a class', step: [] });
+
+  it('saves half-written JSON on a draft rather than losing the work', async () => {
+    // Drafts autosave every 20 seconds. If the save refused, an editor
+    // mid-block would lose whatever the timer caught.
+    const post = await draft(editor);
+    const res = await api(editor).patch(`/posts/${post.id}`, { schemaJson: '{ "@type": "HowTo", ' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.post.schemaJson).toBe('{ "@type": "HowTo", ');
+  });
+
+  it('will not publish a post whose schema does not parse', async () => {
+    const post = await draft(editor);
+    await api(editor).patch(`/posts/${post.id}`, { schemaJson: '{ "@type": "HowTo", ' });
+
+    const refused = await api(editor).post(`/posts/${post.id}/publish`);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.code).toBe('BLOG_SCHEMA_INVALID');
+
+    await api(editor).patch(`/posts/${post.id}`, { schemaJson: HOWTO });
+    expect(await api(editor).post(`/posts/${post.id}/publish`).then((r) => r.status)).toBe(200);
+  });
+
+  it('will not publish a block with no @type', async () => {
+    const post = await draft(editor);
+    await api(editor).patch(`/posts/${post.id}`, { schemaJson: '{"name": "A thing"}' });
+
+    const res = await api(editor).post(`/posts/${post.id}/publish`);
+    expect(res.status).toBe(422);
+    expect(res.body.error.message).toContain('@type');
+  });
+
+  it('shows what the blog writes, what the editor wrote and what the page gets', async () => {
+    const post = await draft(editor);
+    await api(editor).patch(`/posts/${post.id}`, {
+      schemaJson: JSON.stringify({ '@type': 'BlogPosting', headline: 'Mine' }),
+    });
+
+    const res = await api(editor).get(`/posts/${post.id}/schema`);
+    expect(res.status).toBe(200);
+    expect(res.body.error).toBeNull();
+    expect(res.body.generated.map((b: { '@type': string }) => b['@type'])).toEqual(['BlogPosting', 'BreadcrumbList']);
+    expect(res.body.custom).toHaveLength(1);
+    // The page gets one BlogPosting, and it is the editor's.
+    expect(res.body.merged.map((b: { '@type': string }) => b['@type'])).toEqual(['BreadcrumbList', 'BlogPosting']);
+    expect(res.body.merged[1].headline).toBe('Mine');
+  });
+
+  it('reports a broken schema on that endpoint instead of throwing', async () => {
+    const post = await draft(editor);
+    await api(editor).patch(`/posts/${post.id}`, { schemaJson: 'nonsense' });
+
+    const res = await api(editor).get(`/posts/${post.id}/schema`);
+    expect(res.status).toBe(200);
+    expect(res.body.error).toContain('not valid JSON');
+    expect(res.body.merged.map((b: { '@type': string }) => b['@type'])).toEqual(['BlogPosting', 'BreadcrumbList']);
+  });
+
+  it('a new post starts with no custom schema and in add-to mode', async () => {
+    const post = await draft(editor);
+    const res = await api(editor).get(`/posts/${post.id}`);
+
+    expect(res.body.post.schemaJson).toBe('');
+    expect(res.body.post.schemaMode).toBe('EXTEND');
+  });
+
+  it('refuses a schema larger than the column should ever hold', async () => {
+    const post = await draft(editor);
+    const res = await api(editor).patch(`/posts/${post.id}`, { schemaJson: 'x'.repeat(32 * 1024 + 1) });
+
+    expect(res.status).toBe(422);
   });
 });

@@ -3,6 +3,7 @@ import { PLANS, classesLine } from '../billing/plan';
 import { BRAND, GUIDES, JUST_SHIPPED, SHIPPING_FEATURES, type Page } from './content';
 import { GENERAL, VERTICALS, type Vertical } from './verticals';
 import { escapeHtml, structuredData } from './render';
+import { siteTracking } from './tracking';
 import { DOC_CSS, LANDING_CSS } from './landing-css';
 import { CONTACT, DASHBOARD_GUIDES, SUPPORT } from './support';
 import { LANDING_JS } from './landing-js';
@@ -969,18 +970,23 @@ function footerTrades(): string {
 // they go back to the home page's sections.
 
 /**
- * Google Search Console ownership token for bookaihub.com (from the SEO team,
- * 2026-11-30). Public by design: it loads nothing and tracks no one. Removing
- * it un-verifies the property in Search Console.
+ * `tracking` is what marketing/tracking.ts rendered for this page: the Search
+ * Console verification tag, the analytics loader and the custom head code,
+ * all of them settings now rather than constants. The verification token
+ * lived here until 2026-12-09 and is that file's built-in default, so a site
+ * where nobody has opened the screen serves exactly the tag it always did.
  */
-const GOOGLE_SITE_VERIFICATION = 'u5s5jwdFQeDw6atOWF86H8oYE5OwG9qf0XiAaKqu2QM';
-
-function htmlHead(page: Page, canonical: string, ogType: 'website' | 'article'): string {
+function htmlHead(
+  page: Page,
+  canonical: string,
+  ogType: 'website' | 'article',
+  tracking: string,
+): string {
   return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(page.title)}</title>
 <meta name="description" content="${escapeHtml(page.description)}">
-<meta name="google-site-verification" content="${GOOGLE_SITE_VERIFICATION}">
+${tracking}
 <meta name="theme-color" content="#faf9f6">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="${escapeHtml(canonical)}">
@@ -1146,6 +1152,7 @@ function closingCta(page: Page, vertical: Vertical): string {
 // ---------------------------------------------------------------------------
 
 export function renderLanding(page: Page, vertical: Vertical = GENERAL): string {
+  const tags = siteTracking();
   /**
    * Per PAGE, not per site: every trade page declaring the home page as its
    * canonical would ask to be dropped from the index.
@@ -1161,10 +1168,10 @@ export function renderLanding(page: Page, vertical: Vertical = GENERAL): string 
   return `<!doctype html>
 <html lang="en">
 <head>
-${htmlHead(page, canonical, 'website')}
+${htmlHead(page, canonical, 'website', tags.head)}
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
+${tags.bodyStart}<a class="skip-link" href="#main">Skip to content</a>
 
 ${siteHeader(vertical, '')}
 
@@ -1307,6 +1314,7 @@ ${siteHeader(vertical, '')}
 ${siteFooter(vertical, '')}
 
 <script>${LANDING_JS}</script>
+${tags.bodyEnd}
 </body>
 </html>`;
 }
@@ -1339,6 +1347,7 @@ function docLabel(page: Page): string {
  * the legal pages and the long guides are read by jumping to one part.
  */
 export function renderDocumentPage(page: Page): string {
+  const tags = siteTracking();
   const canonical =
     `${config.PUBLIC_URL}/${page.slug}`.replace(/\/$/, '') || config.PUBLIC_URL;
   const label = docLabel(page);
@@ -1376,11 +1385,11 @@ export function renderDocumentPage(page: Page): string {
   return `<!doctype html>
 <html lang="en">
 <head>
-${htmlHead(page, canonical, page.article ? 'article' : 'website')}
+${htmlHead(page, canonical, page.article ? 'article' : 'website', tags.head)}
 <style>${DOC_CSS}</style>
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
+${tags.bodyStart}<a class="skip-link" href="#main">Skip to content</a>
 
 ${siteHeader(GENERAL, '/')}
 
@@ -1415,6 +1424,7 @@ ${siteHeader(GENERAL, '/')}
 ${siteFooter(GENERAL, '/')}
 
 <script>${LANDING_JS}</script>
+${tags.bodyEnd}
 </body>
 </html>`;
 }
@@ -1426,14 +1436,25 @@ ${siteFooter(GENERAL, '/')}
  * rendered. Used by the blog (modules/blog/blog.wiring.ts), whose portable
  * core produces its own title, meta, canonical and JSON-LD in `headTags`.
  */
-export function renderSiteShell(input: { headTags: string; css: string; body: string }): string {
+export function renderSiteShell(input: {
+  headTags: string;
+  css: string;
+  body: string;
+  /**
+   * False for a draft preview. A page only its author can reach has no
+   * business in anybody's analytics, and the verification tag on a noindex
+   * preview means nothing.
+   */
+  tracking?: boolean;
+}): string {
+  const tags = siteTracking(input.tracking !== false);
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 ${input.headTags}
-<meta name="google-site-verification" content="${GOOGLE_SITE_VERIFICATION}">
+${tags.head}
 <meta name="theme-color" content="#faf9f6">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="${FAVICON_HREF}">
@@ -1444,7 +1465,7 @@ ${input.headTags}
 <style>${input.css}</style>
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
+${tags.bodyStart}<a class="skip-link" href="#main">Skip to content</a>
 
 ${siteHeader(GENERAL, '/')}
 
@@ -1455,6 +1476,7 @@ ${input.body}
 ${siteFooter(GENERAL, '/')}
 
 <script>${LANDING_JS}</script>
+${tags.bodyEnd}
 </body>
 </html>`;
 }
@@ -1509,6 +1531,7 @@ export function linkNotFound(detail: string): NotFoundCopy {
  * link, so a crawler that follows a dead link files nothing under it.
  */
 export function renderNotFound(copy: NotFoundCopy = PAGE_NOT_FOUND): string {
+  const tags = siteTracking();
   const links: [string, string, string][] = [
     ['/', 'Home', 'What BookAIHub does, for every trade'],
     ['/pricing', 'Pricing', 'Flat monthly plans, no commission'],
@@ -1523,6 +1546,7 @@ export function renderNotFound(copy: NotFoundCopy = PAGE_NOT_FOUND): string {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(copy.title)} | ${escapeHtml(BRAND)}</title>
 <meta name="robots" content="noindex, follow">
+${tags.head}
 <meta name="theme-color" content="#faf9f6">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="${FAVICON_HREF}">
@@ -1533,7 +1557,7 @@ export function renderNotFound(copy: NotFoundCopy = PAGE_NOT_FOUND): string {
 <style>${DOC_CSS}</style>
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
+${tags.bodyStart}<a class="skip-link" href="#main">Skip to content</a>
 
 ${siteHeader(GENERAL, '/')}
 
@@ -1561,6 +1585,7 @@ ${siteHeader(GENERAL, '/')}
 ${siteFooter(GENERAL, '/')}
 
 <script>${LANDING_JS}</script>
+${tags.bodyEnd}
 </body>
 </html>`;
 }
@@ -1584,6 +1609,7 @@ const supIcon = (d: string) =>
  * change), and the common questions.
  */
 export function renderSupportPage(page: Page = SUPPORT): string {
+  const tags = siteTracking();
   const canonical = `${config.PUBLIC_URL}/${page.slug}`;
   const app = config.APP_URL.replace(/\/$/, '');
 
@@ -1619,12 +1645,12 @@ export function renderSupportPage(page: Page = SUPPORT): string {
   return `<!doctype html>
 <html lang="en">
 <head>
-${htmlHead(page, canonical, 'website')}
+${htmlHead(page, canonical, 'website', tags.head)}
 <script type="application/ld+json">${JSON.stringify(contactLd).replace(/</g, '\\u003c')}</script>
 <style>${DOC_CSS}</style>
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
+${tags.bodyStart}<a class="skip-link" href="#main">Skip to content</a>
 
 ${siteHeader(GENERAL, '/')}
 
@@ -1718,6 +1744,7 @@ ${siteHeader(GENERAL, '/')}
 ${siteFooter(GENERAL, '/')}
 
 <script>${LANDING_JS}</script>
+${tags.bodyEnd}
 </body>
 </html>`;
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, DataTable, Icon, LoadingRegion, Modal, PageHead, SkeletonTable } from './host';
 import { ImageLibrary } from './ImageLibrary';
 import { useBlogMe } from './BlogApp';
-import type { BlogAuthor, BlogCategory } from './types';
+import { slugify, type BlogAuthor, type BlogCategory } from './types';
 
 /** Editors only (the server enforces it). */
 
@@ -109,9 +109,11 @@ export function Authors() {
 }
 
 function AuthorForm({ author, onClose, onSaved }: { author: BlogAuthor | null; onClose: () => void; onSaved: () => void }) {
+  const me = useBlogMe();
   const [name, setName] = useState(author?.name ?? '');
   const [slug, setSlug] = useState(author?.slug ?? '');
   const [role, setRole] = useState(author?.role ?? '');
+  const [location, setLocation] = useState(author?.location ?? '');
   const [bio, setBio] = useState(author?.bio ?? '');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(author?.avatarUrl ?? null);
   const [picking, setPicking] = useState(false);
@@ -122,7 +124,16 @@ function AuthorForm({ author, onClose, onSaved }: { author: BlogAuthor | null; o
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const body = { name: name.trim(), role: role.trim(), bio: bio.trim(), avatarUrl, ...(slug.trim() ? { slug: slug.trim() } : {}) };
+    // Only the slug is lower-cased. Name, role, location and bio are sent as
+    // typed, so "Kolkata, West Bengal" stays that way.
+    const body = {
+      name: name.trim(),
+      role: role.trim(),
+      location: location.trim(),
+      bio: bio.trim(),
+      avatarUrl,
+      ...(slug.trim() ? { slug: slug.trim() } : {}),
+    };
     try {
       if (author) await api.patch(`/api/blog-admin/authors/${author.id}`, body);
       else await api.post('/api/blog-admin/authors', body);
@@ -165,10 +176,39 @@ function AuthorForm({ author, onClose, onSaved }: { author: BlogAuthor | null; o
       <form id="authorForm" onSubmit={submit} className="blog-form">
         <label htmlFor="authorName">Name</label>
         <input id="authorName" autoFocus value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
-        <label htmlFor="authorSlug">Address</label>
-        <input id="authorSlug" value={slug} maxLength={80} placeholder="Made from the name if empty" onChange={(e) => setSlug(e.target.value.toLowerCase())} />
+        <label htmlFor="authorSlug">Author page URL (slug)</label>
+        <div className="blog-slug">
+          <span className="muted">{me.blog.basePath}/author/</span>
+          <input
+            id="authorSlug"
+            value={slug}
+            maxLength={80}
+            placeholder="Made from the name if empty"
+            onChange={(e) => setSlug(e.target.value.toLowerCase())}
+            onBlur={() => setSlug(slugify(slug))}
+          />
+        </div>
+        <p className="tiny muted">
+          Part of a web address, so it is always lower case with hyphens. This is not a postal address — for that, use Location below.
+        </p>
+        {name.trim() && slugify(slug) !== slugify(name) && (
+          <button type="button" className="link tiny" onClick={() => setSlug(slugify(name))}>
+            Make it match the name
+          </button>
+        )}
+        {author && slugify(slug) !== author.slug && (
+          <p className="tiny muted">{`${me.blog.basePath}/author/${author.slug} will redirect here (301) once you save.`}</p>
+        )}
         <label htmlFor="authorRole">Role</label>
         <input id="authorRole" value={role} maxLength={120} placeholder="e.g. Studio owner, 12 years teaching" onChange={(e) => setRole(e.target.value)} />
+        <label htmlFor="authorLocation">Location</label>
+        <input
+          id="authorLocation"
+          value={location}
+          maxLength={120}
+          placeholder="e.g. Kolkata, West Bengal — optional"
+          onChange={(e) => setLocation(e.target.value)}
+        />
         <label htmlFor="authorBio">Short bio</label>
         <textarea id="authorBio" rows={4} value={bio} maxLength={1000} onChange={(e) => setBio(e.target.value)} />
         <label>Photo</label>

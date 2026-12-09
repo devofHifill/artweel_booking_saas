@@ -2,6 +2,7 @@ import { sanitizePostHtml } from './sanitize';
 import { escapeHtml, formatDate, slugify, textOf, truncate } from './text';
 import { BLOG_CSS } from './style';
 import { absoluteUrl, blogLd, blogUrl, breadcrumbLd, faqLd, headTags, postLd } from './seo';
+import { mergeSchema } from './schema';
 import type {
   BlogAuthor,
   BlogCategory,
@@ -24,8 +25,8 @@ function description(text: string): string {
   return truncate(text.replace(/\s+/g, ' ').trim(), DESC_MAX);
 }
 
-function page(cfg: BlogConfig, head: string, body: string): string {
-  return cfg.layout({ headTags: head, css: BLOG_CSS, body });
+function page(cfg: BlogConfig, head: string, body: string, preview = false): string {
+  return cfg.layout({ headTags: head, css: BLOG_CSS, body, preview });
 }
 
 // --- Pieces -----------------------------------------------------------------
@@ -93,11 +94,12 @@ function pagination(base: string, pageNo: number, pages: number): string {
 </nav>`;
 }
 
-function hero(label: string, title: string, lede: string, extra = ''): string {
+function hero(label: string, title: string, lede: string, extra = '', meta = ''): string {
   return `<header class="blog-hero">
   <div class="blog-wrap">
     <span class="blog-label">${escapeHtml(label)}</span>
     <h1 class="blog-h1">${escapeHtml(title)}</h1>
+    ${meta}
     ${lede ? `<p class="blog-lede">${escapeHtml(lede)}</p>` : ''}
     ${extra}
   </div>
@@ -233,6 +235,7 @@ export function renderArchive(cfg: BlogConfig, archive: ArchiveKind, input: List
   let lede: string;
   let index = true;
   let extra = '';
+  let meta = '';
 
   if (archive.kind === 'category') {
     path = `/category/${archive.category.slug}`;
@@ -253,6 +256,10 @@ export function renderArchive(cfg: BlogConfig, archive: ArchiveKind, input: List
     title = archive.author.name;
     lede = archive.author.bio;
     extra = `<div class="blog-hero-avatar">${avatar(archive.author, 'lg')}</div>`;
+    // No location, no element: an empty one would leave a gap under the name.
+    if (archive.author.location) {
+      meta = `<p class="blog-hero-location">${escapeHtml(archive.author.location)}</p>`;
+    }
   }
 
   const base = blogUrl(cfg, path);
@@ -274,6 +281,7 @@ export function renderArchive(cfg: BlogConfig, archive: ArchiveKind, input: List
         '@type': 'Person',
         name: archive.author.name,
         ...(archive.author.role ? { jobTitle: archive.author.role } : {}),
+        ...(archive.author.location ? { address: archive.author.location } : {}),
         ...(archive.author.bio ? { description: archive.author.bio } : {}),
         ...(archive.author.avatarUrl ? { image: absoluteUrl(cfg, archive.author.avatarUrl) } : {}),
         url: base,
@@ -294,13 +302,33 @@ export function renderArchive(cfg: BlogConfig, archive: ArchiveKind, input: List
   });
 
   const body = `<div class="blog">
-${hero(label, title, lede, extra)}
+${hero(label, title, lede, extra, meta)}
 <section class="blog-list"><div class="blog-wrap">
   ${grid(cfg, input.posts, false)}
   ${pagination(`${cfg.basePath}${path}`, input.pageNo, pages)}
 </div></section>
 </div>`;
   return page(cfg, head, body);
+}
+
+/**
+ * The structured data the blog derives from the post, before any hand-written
+ * block is merged in. Exported so the editor can show an author exactly what
+ * they are extending or replacing, rather than asking them to guess.
+ */
+export function generatedPostSchema(cfg: BlogConfig, post: BlogPost): Record<string, unknown>[] {
+  const canonical = post.canonicalUrl || blogUrl(cfg, `/${post.slug}`);
+  const blocks = [
+    postLd(cfg, post, canonical),
+    breadcrumbLd([
+      { name: cfg.siteName, url: cfg.baseUrl },
+      { name: cfg.blogTitle, url: blogUrl(cfg) },
+      ...(post.category ? [{ name: post.category.name, url: blogUrl(cfg, `/category/${post.category.slug}`) }] : []),
+      { name: post.title, url: canonical },
+    ]),
+  ];
+  if (post.faqs.length) blocks.push(faqLd(post.faqs));
+  return blocks;
 }
 
 export function renderPost(
@@ -317,23 +345,20 @@ export function renderPost(
   const social = rawImage ? (cfg.socialImage?.(rawImage) ?? null) : null;
   const image = absoluteUrl(cfg, social?.url ?? rawImage);
 
-  const jsonLd: unknown[] = [
-    postLd(cfg, post, canonical),
-    breadcrumbLd([
-      { name: cfg.siteName, url: cfg.baseUrl },
-      { name: cfg.blogTitle, url: blogUrl(cfg) },
-      ...(post.category ? [{ name: post.category.name, url: blogUrl(cfg, `/category/${post.category.slug}`) }] : []),
-      { name: post.title, url: canonical },
-    ]),
-  ];
-  if (post.faqs.length) jsonLd.push(faqLd(post.faqs));
+  // What the post itself says, then whatever the editor wrote by hand. In
+  // EXTEND a custom block of the same @type takes the generated one's place,
+  // so the page never carries two of anything. See core/schema.ts.
+  const jsonLd = mergeSchema(generatedPostSchema(cfg, post), post.schemaJson, post.schemaMode);
 
   const head = headTags(cfg, {
     title: `${post.seoTitle || post.title} | ${cfg.siteName}`,
     description: description(post.metaDescription || post.excerpt || textOf(html)),
     canonical,
     index: !post.noindex && !opts.preview,
+    follow: !post.nofollow,
     ogType: 'article',
+    socialTitle: post.socialTitle,
+    socialDescription: post.socialDescription,
     image,
     imageWidth: social?.width,
     imageHeight: social?.height,
@@ -378,7 +403,7 @@ export function renderPost(
     : '';
 
   const authorBox = post.author
-    ? `<aside class="blog-author">${avatar(post.author, 'lg')}<div><span class="blog-label">Written by</span><a class="blog-author-name" href="${cfg.basePath}/author/${post.author.slug}">${escapeHtml(post.author.name)}</a>${post.author.role ? `<span class="blog-author-role">${escapeHtml(post.author.role)}</span>` : ''}${post.author.bio ? `<p>${escapeHtml(post.author.bio)}</p>` : ''}</div></aside>`
+    ? `<aside class="blog-author">${avatar(post.author, 'lg')}<div><span class="blog-label">Written by</span><a class="blog-author-name" href="${cfg.basePath}/author/${post.author.slug}">${escapeHtml(post.author.name)}</a>${post.author.role ? `<span class="blog-author-role">${escapeHtml(post.author.role)}</span>` : ''}${post.author.location ? `<span class="blog-author-location">${escapeHtml(post.author.location)}</span>` : ''}${post.author.bio ? `<p>${escapeHtml(post.author.bio)}</p>` : ''}</div></aside>`
     : '';
 
   const relatedHtml = related.length
@@ -415,5 +440,5 @@ ${opts.preview ? `<div class="blog-preview-bar" role="status">${escapeHtml(opts.
 ${footerCta ? `<section class="blog-footer-cta"><div class="blog-wrap">${footerCta}</div></section>` : ''}
 ${relatedHtml}
 </div>`;
-  return page(cfg, head, body);
+  return page(cfg, head, body, !!opts.preview);
 }

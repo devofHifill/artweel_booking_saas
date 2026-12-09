@@ -6,6 +6,9 @@
 export type BlogRole = 'WRITER' | 'EDITOR';
 export type PostState = 'DRAFT' | 'SCHEDULED' | 'PUBLISHED' | 'ARCHIVED';
 
+/** EXTEND: custom blocks replace the generated block of the same @type. */
+export type SchemaMode = 'EXTEND' | 'REPLACE';
+
 export type BlogMe = {
   role: BlogRole;
   email: string;
@@ -18,6 +21,7 @@ export type BlogAuthor = {
   slug: string;
   name: string;
   role: string;
+  location: string;
   bio: string;
   avatarUrl: string | null;
   postCount?: number;
@@ -63,8 +67,14 @@ export type Post = PostSummary & {
   ogImageUrl: string | null;
   seoTitle: string;
   metaDescription: string;
+  socialTitle: string;
+  socialDescription: string;
   canonicalUrl: string | null;
   noindex: boolean;
+  nofollow: boolean;
+  focusKeyword: string;
+  schemaJson: string;
+  schemaMode: SchemaMode;
   faqs: BlogFaq[];
   createdAt: string;
   url: string;
@@ -84,8 +94,14 @@ export type PostDraft = {
   ogImageUrl: string | null;
   seoTitle: string;
   metaDescription: string;
+  socialTitle: string;
+  socialDescription: string;
   canonicalUrl: string | null;
   noindex: boolean;
+  nofollow: boolean;
+  focusKeyword: string;
+  schemaJson: string;
+  schemaMode: SchemaMode;
   faqs: BlogFaq[];
 };
 
@@ -118,8 +134,14 @@ export function draftOf(post: Post): PostDraft {
     ogImageUrl: post.ogImageUrl,
     seoTitle: post.seoTitle,
     metaDescription: post.metaDescription,
+    socialTitle: post.socialTitle,
+    socialDescription: post.socialDescription,
     canonicalUrl: post.canonicalUrl,
     noindex: post.noindex,
+    nofollow: post.nofollow,
+    focusKeyword: post.focusKeyword,
+    schemaJson: post.schemaJson,
+    schemaMode: post.schemaMode,
     faqs: post.faqs,
   };
 }

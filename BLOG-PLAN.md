@@ -447,3 +447,231 @@ CHANGELOG.md, `scripts/sync.py`). BookAIHub carries `server/src/modules/blog/VER
   (from Phase 3).
 - The landing footer's `--muted` text is under 4.5:1 contrast; the blog
   fixed its own, a site-wide change is a separate decision (Phase 4).
+
+## Post-release — answering the SEO team's CMS requirements (2026-12-09)
+
+The SEO team sent `BookAIHub_Blog_CMS_Requirements.pdf` (8 December), which
+asks for a CMS covering the whole marketing site. Each point was checked
+against the code; two were small and are done, the rest are not started.
+
+**§8 Author profile — done.** The complaint ("the address does not appear
+publicly, and text typed in the backend becomes lowercase") was accurate and
+its cause was a label: `Taxonomy.tsx` called the author's URL slug field
+**Address**, and lower-cased every keystroke, so a typed "CA" became the slug
+and Steve's page became `/blog/author/ca`. There was no location field at all.
+
+- The field is now "Author page URL (slug)", shown with its `/blog/author/`
+  prefix, a "Make it match the name" shortcut, and a note that it is not a
+  postal address. It still lower-cases, because it is a URL.
+- New `BlogAuthor.location`: free text, trimmed and never case-folded, shown
+  on the author page and the author box and as `address` on the ProfilePage
+  JSON-LD. Empty renders no element.
+- Renaming an author now leaves a 301, as renaming a post already did —
+  `BlogAuthorRedirect`, `findAuthorRedirect`, and a redirect written by
+  `updateAuthor`. Renaming back removes it rather than pointing an address at
+  itself; deleting an author cascades.
+- Nothing was needed for "preserve capitalisation in name, job title and bio":
+  only the slug ever lower-cased anything.
+
+**§4 SEO panel — done.** Most of it already existed (counters, SERP preview,
+canonical override, noindex, OG image). The four gaps are closed:
+
+- `socialTitle` / `socialDescription` drive `og:` and `twitter:` title and
+  description, falling back to the SEO title and meta description, so an
+  untouched post renders exactly the tags it did before.
+- `nofollow`, independent of `noindex`; the robots tag is built from both.
+- The focus keyword moved from one writer's `localStorage` onto the post, so
+  the desk shares it. It is on `BlogAdminPost` only — never rendered, and
+  there is no meta keywords tag.
+- A missing-alt warning in the panel, for the cover and for body images.
+
+**Migrations** (not yet on live): `20261209130000_blog_author_location` and
+`20261209140000_blog_seo_fields`. All columns default to empty or false.
+
+**Tests:** blog 96/96; the Mongoose adapter passes the same contracts (21).
+The portable copy is `fdg-blog` 1.2.0.
+
+**Still open from the PDF, in the order they are worth doing**
+
+- §3 manage every public page: the 22 pages they list are correct, but all of
+  them are hardcoded TypeScript in `server/src/modules/marketing/` (6,486
+  lines). This is a project of its own and far larger than their Phase 2 slot
+  suggests. `SitePage` is a per-studio model, not a precedent to reuse
+  directly. `/demo` is not a page: it is static HTML served by `express.static`.
+  **Planned in `SITE-PAGES-PLAN.md` (2026-12-09), four phases, not started.**
+
+### §6 — robots.txt, llms.txt and the sitemap (done)
+
+All three are now text the SEO desk edits in the dashboard, under a new
+**Site SEO** group in the blog editor's sidebar. They are BookAIHub's, not the
+blog's: `marketing/site-files.ts`, `marketing/site-files.route.ts` and
+`client/src/blog/SiteFiles.tsx`.
+
+- **Stored, with history.** `SiteFile` + `SiteFileRevision`, keyed
+  `ROBOTS` / `LLMS` / `SITEMAP_EXCLUSIONS`. A file nobody has saved has **no
+  row**, and the public route serves the built-in default — so a fresh
+  database behaves exactly as the hardcoded version did, and "Restore default"
+  is a delete rather than a frozen copy. Each save keeps what the file was
+  (30 deep); a save that changes nothing records nothing.
+- **robots.txt is checked before it is saved.** Lines that are not
+  `Field: value`, unknown fields, a rule before any `User-agent`, a `Sitemap`
+  that is not a full URL. Errors refuse the save; a missing `Sitemap:` line is
+  a warning, not a block. The one that matters: a `Disallow: /` for `*` is
+  refused with 409 unless the caller confirms it in as many words, and the
+  editor puts a modal in front of it. That mistake is invisible for weeks.
+- **llms.txt** is served from a draft generated out of the live pages and
+  published posts, so it is right before anyone touches it and stays right
+  until they do. A proposed convention — nothing guarantees any tool reads it,
+  and the screen says so rather than implying a ranking benefit.
+- **Sitemap.** `lastmod` now comes from `article.published` for the dated
+  guides as well as the blog rows; undated landing pages get **no** `lastmod`,
+  because a deploy timestamp would claim the whole site changed every release.
+  Exclusions are one path per line (a full URL works too). They leave a page
+  out of the sitemap and the screen is explicit that this does **not** hide it
+  from search.
+- **No "regenerate" button, deliberately.** `/sitemap.xml` is built per
+  request from the live data, so publishing or unpublishing changes it at
+  once and there is no stale copy to clear. The screen explains that instead
+  of offering a button that would do nothing.
+- **EDITOR only**, not WRITER — all three change how the whole site is
+  crawled. A writer gets 403; anyone with no blog access gets the same bare
+  404 as the rest of the blog admin API. Every save, reset and restore goes
+  into the platform audit log as `site_file.*`.
+- `BlogApp` gained an optional `extras={{ nav, routes }}` for exactly this:
+  the host's own screens in the editor's shell. The portable blog carries none
+  of these files — `fdg-blog` is **1.3.0** with the prop and nothing else.
+
+**Migration** (not yet on live): `20261209150000_site_files`. It inserts no
+rows, so nothing observable changes until somebody saves.
+
+**Tests:** `server/tests/marketing/site-files.test.ts`, 25; marketing 62/62;
+blog 96/96 unchanged. One real bug the browser walk caught and a test now
+covers: a save used to answer with the written row alone, no `revisions`, and
+the editor read that list straight after saving and went blank. Every response
+about a file now has the same shape.
+
+### §7 — custom JSON-LD per post (done)
+
+A **Structured data** panel on every post, in the portable blog this time, not
+BookAIHub's own: `core/schema.ts` (new), `core/render.ts`, the admin router,
+both adapters and `client/src/blog/PostEditor.tsx`.
+
+- **Two rules decide everything.** In **Add to it** (`EXTEND`, the default) a
+  custom block *replaces* the generated block of the same `@type` instead of
+  joining it, so a page can never carry two BlogPostings — which is the whole
+  point of "extend or replace it without creating duplicates". **Replace it**
+  (`REPLACE`) drops the generated set. Empty text means "untouched" in either
+  mode, so switching the radio and saving cannot silently strip a post.
+- **Stored unparsed, refused at publish.** Drafts autosave every 20 seconds
+  and half a JSON block is the normal state of the field while someone types,
+  so the store and the PATCH take anything. `POST /posts/:id/publish` refuses
+  with `BLOG_SCHEMA_INVALID` and names what is wrong. That is the acceptance
+  criterion — invalid JSON cannot be published — without losing a draft.
+- **Nothing unparsed reaches a page.** The text is parsed, then re-serialised
+  by the renderer, so a `</script>` in a value goes out escaped as JSON and
+  cannot close the tag. If stored text will not parse at all, the generated
+  blocks render alone: a row edited straight in the database still gives a
+  valid page.
+- **The generated schema is shown**, through `GET /posts/:id/schema`
+  (`generated`, `custom`, `merged`, `error`). An editor cannot avoid
+  duplicating a block they cannot see.
+- **The eight templates the brief lists** — BlogPosting, Article, WebPage,
+  FAQPage, HowTo, BreadcrumbList, Organization, Person — prefilled from the
+  post and *appended* to what is already there, never over it.
+- Accepts a bare object, a list or a `@graph`; fills in a missing `@context`;
+  caps the text at 32 KiB and 20 blocks.
+
+**Migration** (not yet on live): `20261209160000_blog_custom_schema`. Both
+columns default to "no custom schema", so every existing post renders
+byte-identical structured data until somebody writes some.
+
+**Tests:** blog 113/113 (8 render-side, 7 admin-side, 2 store-contract new).
+The Mongoose adapter passes the same admin contract, 13/13, and the portable
+core test 19/19, against the `fdg-demo-mongo` container. The portable copy is
+`fdg-blog` **1.4.0**; `core/schema.ts` was added to `scripts/sync.py`'s file
+list, which is why 1.3.0 would not have carried it.
+
+**Not done, and it belongs to §3:** pages. The brief asks for this panel on
+"every post and page", and bookaihub.com's pages are still hardcoded
+TypeScript with no editor at all — there is nowhere to put it until §3 exists.
+
+### §5 — tracking and verification (done)
+
+A **Tracking** screen under a new **Settings** group in the blog editor:
+GA4, Tag Manager, the Search Console tag, cookie consent and three custom
+code boxes. BookAIHub's own, like §6 — `marketing/tracking.ts`,
+`marketing/tracking.route.ts`, `client/src/blog/Tracking.tsx`.
+
+- **No new table.** The settings are JSON in one more `site_files` row, under
+  a new `TRACKING` key, so the history, the rollback, the audit-in-the-same-
+  transaction and the "no row means the built-in default" rule are the ones
+  §6 already built and tested. The migration is a single `ALTER TYPE`.
+  `TRACKING` is deliberately **not** in `SITE_FILE_KEYS`: `/api/site-files`
+  does not serve it, and `/api/site-tracking` is the only way to write it,
+  which is what keeps the stricter permission below from being bypassed.
+- **The verification tag moved without being removed or duplicated.** It was
+  a constant in `landing.ts`, emitted by two of the five page shells; it is
+  now the built-in default of the setting, emitted by all five, exactly once
+  per page. Until somebody saves, the bytes are identical to what the site
+  served before. Switching it off, clearing it or replacing the token is
+  refused with 409 `TRACKING_DROPS_VERIFICATION` until the caller confirms —
+  Search Console re-checks on its own schedule, so that mistake surfaces days
+  later, as a property that quietly stopped being verified.
+- **Two permission levels, and this is the one real judgement call.** The IDs
+  and switches are a blog EDITOR's, because pasting a measurement ID without
+  a deploy is the whole point. The three code boxes and their allowed domains
+  are a **platform admin's**: they put arbitrary script on every public page,
+  and an EDITOR's post HTML is sanitised precisely so that the blog role
+  cannot run code. A restore or a reset that would change the code is refused
+  the same way, so the escalation has no back door. An editor sees the boxes
+  read-only rather than not at all — they should be able to see what runs.
+- **Counting twice.** `ga4ViaGtm` ("this property is already a tag inside the
+  container") records the ID and loads only the container. Saving GA4 direct
+  *and* a container together is refused with 409 `TRACKING_COUNTS_TWICE`
+  unless confirmed, and the modal points at the tick box instead.
+- **Consent is "load nothing", not cookieless pings.** With *Ask first*, no
+  request reaches Google until someone accepts: Consent Mode v2 defaults are
+  set to denied, the loader waits, and a banner asks. A browser sending
+  Global Privacy Control is treated as a refusal and never asked. The choice
+  is a first-party cookie for 180 days. The site's own counter
+  (`marketing/analytics.ts`) is not gated by any of this — it sets no cookie
+  and identifies nobody, which is why the site had no banner before. Custom
+  code is **not** held back: it is opaque HTML and cannot be paused and
+  resumed, so the screen says so and the checker warns the moment both are
+  set, rather than letting somebody rely on a gate that is not there.
+- **The CSP would have blocked all of it**, and that is not a thing anyone
+  would have debugged quickly: the only symptom is a console line on someone
+  else's machine. `script-src`, `connect-src` and `frame-src` now take a
+  function that reads these settings, so turning GA4 on opens exactly the
+  hosts it needs and turning it off closes them again. With tracking off the
+  header is byte-identical to before. Custom code can name its own domains,
+  because a pasted snippet pointing anywhere else is silently dead otherwise.
+- **Public pages only.** The dashboard is a separate SPA and never had these
+  shells. Draft previews now pass `tracking: false`, through a new optional
+  `preview` flag on the portable blog's layout hook (`fdg-blog` **1.5.0** —
+  its only change). Studio booking pages (`/public/:slug`) are left out on
+  purpose: those visitors are a studio's customers, not ours.
+- **Read synchronously from a cache**, primed at boot beside `refreshPlans()`
+  and refreshed the moment somebody saves, with a lazy re-read once a minute
+  so a second API container picks up a change without a restart. The blog's
+  layout hook is synchronous, so there was no other option; both IDs are
+  re-validated at render time, so a row edited straight in the database still
+  cannot put anything but an ID inside a `<script>`.
+
+**Migration** (not yet on live): `20261209170000_site_tracking`. It adds one
+enum value and inserts no rows.
+
+**Tests:** `server/tests/marketing/tracking.test.ts`, 30.
+
+**What could not be checked here:** the acceptance criterion is "GA4 Realtime
+records a test visit once, and Search Console verification passes", and both
+need a real property. What was verified locally is everything up to the wire:
+the tag renders once with the right ID, the CSP permits `googletagmanager.com`
+(proved by a script from another domain being blocked in the same breath while
+it was not), the banner loads nothing until Accept and then loads it once. The
+preview pane has no outbound internet, so no request to Google was observed.
+
+**Not done:** "Change history" as a menu item of its own. Each screen has its
+own History with restore, which is what the desk actually needs; the platform
+audit log that records every `site_tracking.*` and `site_file.*` action is a
+platform admin's screen and stays one.

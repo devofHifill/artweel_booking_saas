@@ -4,7 +4,8 @@ import { asyncHandler } from '../../lib/async-handler';
 import { rateLimit } from '../../middleware/rate-limit';
 import { ALL_PAGES, type Page } from './content';
 import { VERTICAL_BY_SLUG } from './verticals';
-import { renderRobots, renderSitemap } from './render';
+import { renderSitemap } from './render';
+import { readSiteFile, sitemapExclusions } from './site-files';
 import { recordView } from './analytics';
 import { prisma } from '../../lib/prisma';
 import { blogSitemap } from '../blog/blog.wiring';
@@ -26,17 +27,38 @@ const BY_SLUG = new Map<string, Page>(SITE_PAGES.map((page) => [page.slug, page]
 
 // --- Machine-readable ------------------------------------------------------
 
+/*
+  robots.txt and llms.txt are served from the database when somebody has
+  edited them in the dashboard, and from the built-in defaults otherwise, so a
+  crawl rule is a save rather than a deploy. See marketing/site-files.ts.
+*/
 marketingRouter.get(
   '/robots.txt',
   asyncHandler(async (_req, res) => {
-    res.type('text/plain').send(renderRobots());
+    const { content } = await readSiteFile('ROBOTS');
+    res.type('text/plain').send(content);
+  }),
+);
+
+/**
+ * A proposed convention: a Markdown map of the site for language models.
+ * Nothing guarantees any tool reads it. Served from the generated draft until
+ * somebody edits it, so it stays current on its own rather than going stale
+ * the day it is written.
+ */
+marketingRouter.get(
+  '/llms.txt',
+  asyncHandler(async (_req, res) => {
+    const { content } = await readSiteFile('LLMS');
+    res.type('text/plain; charset=utf-8').send(content);
   }),
 );
 
 marketingRouter.get(
   '/sitemap.xml',
   asyncHandler(async (_req, res) => {
-    res.type('application/xml').send(renderSitemap(SITE_PAGES, await blogSitemap()));
+    const [extra, exclude] = await Promise.all([blogSitemap(), sitemapExclusions()]);
+    res.type('application/xml').send(renderSitemap(SITE_PAGES, extra, exclude));
   }),
 );
 

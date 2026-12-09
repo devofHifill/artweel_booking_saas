@@ -7,6 +7,10 @@
  * the feed and the sitemap entries back. See BLOG-PLAN.md.
  */
 
+import type { BlogSchemaMode } from './schema';
+
+export type { BlogSchemaMode };
+
 export type BlogPostStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
 export interface BlogAuthor {
@@ -14,6 +18,8 @@ export interface BlogAuthor {
   slug: string;
   name: string;
   role: string;
+  /** Free text as typed, e.g. "Kolkata, West Bengal". Empty renders nothing. */
+  location: string;
   bio: string;
   avatarUrl: string | null;
 }
@@ -64,8 +70,20 @@ export interface BlogPost extends BlogPostSummary {
   ogImageUrl: string | null;
   seoTitle: string;
   metaDescription: string;
+  /** Override for the share card. Empty falls back to the SEO title. */
+  socialTitle: string;
+  /** Override for the share card. Empty falls back to the meta description. */
+  socialDescription: string;
   canonicalUrl: string | null;
   noindex: boolean;
+  nofollow: boolean;
+  /**
+   * Hand-written JSON-LD, as typed. On BlogPost (not only the admin type)
+   * because the page renders it. Unparsed text: the renderer reads it through
+   * core/schema.ts, which never throws and falls back to the generated blocks.
+   */
+  schemaJson: string;
+  schemaMode: BlogSchemaMode;
   faqs: BlogFaq[];
 }
 
@@ -106,6 +124,8 @@ export interface BlogStore {
   getCategoryBySlug(slug: string): Promise<BlogCategory | null>;
   getTagBySlug(slug: string): Promise<BlogTag | null>;
   getAuthorBySlug(slug: string): Promise<BlogAuthor | null>;
+  /** The CURRENT slug of the author an old author slug belonged to, or null. */
+  findAuthorRedirect(fromSlug: string): Promise<string | null>;
   /** Categories with at least one published post, for navigation. */
   listActiveCategories(now: Date): Promise<BlogCategory[]>;
 
@@ -124,6 +144,13 @@ export interface BlogLayoutInput {
   css: string;
   /** The page's main content, to sit between the host's header and footer. */
   body: string;
+  /**
+   * True for a draft preview behind a signed link, which the blog already
+   * renders noindex. The host should leave analytics, tag managers and
+   * anything else that counts a visit out of it: nobody but the author can
+   * reach the page, so every hit is the desk looking at its own work.
+   */
+  preview?: boolean;
 }
 
 export interface BlogConfig {
@@ -182,6 +209,8 @@ export interface BlogActor {
 /** A post as the editor sees it: everything, whatever its status. */
 export interface BlogAdminPost extends BlogPost {
   createdAt: Date;
+  /** Editorial guidance. Deliberately absent from BlogPost: nothing renders it. */
+  focusKeyword: string;
 }
 
 /** What a save writes. Already validated, sanitised and measured by the router. */
@@ -199,8 +228,14 @@ export interface BlogPostWrite {
   ogImageUrl: string | null;
   seoTitle: string;
   metaDescription: string;
+  socialTitle: string;
+  socialDescription: string;
   canonicalUrl: string | null;
   noindex: boolean;
+  nofollow: boolean;
+  focusKeyword: string;
+  schemaJson: string;
+  schemaMode: BlogSchemaMode;
   faqs: BlogFaq[];
 }
 
@@ -247,6 +282,7 @@ export interface BlogAuthorWrite {
   slug: string;
   name: string;
   role: string;
+  location: string;
   bio: string;
   avatarUrl: string | null;
 }

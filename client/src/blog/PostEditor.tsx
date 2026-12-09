@@ -399,6 +399,8 @@ export default function PostEditor() {
 
           <SeoPanel draft={draft} post={post} canEdit={canEdit} set={set} onPickOg={() => setDialog('og')} fieldError={fieldError} />
 
+          <SchemaPanel draft={draft} postId={post.id} canEdit={canEdit} set={set} />
+
           <FaqPanel faqs={draft.faqs} canEdit={canEdit} onChange={(v) => set('faqs', v)} />
         </aside>
       </div>
@@ -594,16 +596,22 @@ function SeoPanel({
   fieldError: (name: string) => string | undefined;
 }) {
   const me = useBlogMe();
-  const [keyword, setKeyword] = useState(() => localStorage.getItem(`blog.kw.${post.id}`) ?? '');
-  useEffect(() => {
-    if (keyword) localStorage.setItem(`blog.kw.${post.id}`, keyword);
-    else localStorage.removeItem(`blog.kw.${post.id}`);
-  }, [keyword, post.id]);
+  const keyword = draft.focusKeyword;
 
   const title = draft.seoTitle || draft.title;
   const fullTitle = `${title} | ${me.blog.siteName}`;
   const description = draft.metaDescription || draft.excerpt;
+  // What a share card will actually show, once the fallbacks are applied.
+  const socialTitle = draft.socialTitle || fullTitle;
+  const socialDescription = draft.socialDescription || description;
   const url = `${me.blog.url.replace(/\/$/, '')}/${draft.slug}`;
+
+  // "Warning when missing" — the cover first, then anything pasted into the
+  // body. An alt="" is deliberate (decorative) only on an image nobody chose,
+  // and in a post every image was chosen, so empty counts as missing here.
+  const coverNeedsAlt = !!draft.cover && !draft.cover.alt.trim();
+  const bodyImages = draft.contentHtml.match(/<img\b[^>]*>/gi) ?? [];
+  const bodyNeedAlt = bodyImages.filter((tag) => !/\salt\s*=\s*"[^"]*\S[^"]*"/i.test(tag)).length;
 
   const kw = keyword.trim().toLowerCase();
   const firstPara = (draft.contentHtml.match(/<p[^>]*>(.*?)<\/p>/i)?.[1] ?? '').replace(/<[^>]+>/g, '').toLowerCase();
@@ -647,7 +655,14 @@ function SeoPanel({
       />
 
       <label htmlFor="focusKeyword">Focus keyword</label>
-      <input id="focusKeyword" value={keyword} maxLength={80} placeholder="e.g. pottery class booking" onChange={(e) => setKeyword(e.target.value)} />
+      <input
+        id="focusKeyword"
+        value={keyword}
+        maxLength={80}
+        disabled={!canEdit}
+        placeholder="e.g. pottery class booking"
+        onChange={(e) => set('focusKeyword', e.target.value)}
+      />
       {checks.length > 0 && (
         <ul className="blog-checks">
           {checks.map((c) => (
@@ -657,7 +672,18 @@ function SeoPanel({
           ))}
         </ul>
       )}
-      <p className="tiny muted">A checklist for you; it isn't published or saved with the post.</p>
+      <p className="tiny muted">Guidance for whoever edits this next. It is saved with the post and never published.</p>
+
+      {(coverNeedsAlt || bodyNeedAlt > 0) && (
+        <ul className="blog-checks">
+          {coverNeedsAlt && <li className="warn">! The cover image has no alt text</li>}
+          {bodyNeedAlt > 0 && (
+            <li className="warn">
+              ! {bodyNeedAlt} image{bodyNeedAlt > 1 ? 's' : ''} in the post {bodyNeedAlt > 1 ? 'have' : 'has'} no alt text
+            </li>
+          )}
+        </ul>
+      )}
 
       <label>Social share image</label>
       {draft.ogImageUrl ? (
@@ -680,6 +706,32 @@ function SeoPanel({
         </>
       )}
 
+      <label htmlFor="socialTitle">
+        Share title <Counter n={socialTitle.length} good={[30, 70]} />
+      </label>
+      <input
+        id="socialTitle"
+        value={draft.socialTitle}
+        maxLength={120}
+        disabled={!canEdit}
+        placeholder={fullTitle}
+        onChange={(e) => set('socialTitle', e.target.value)}
+      />
+
+      <label htmlFor="socialDescription">
+        Share description <Counter n={socialDescription.length} good={[60, 200]} />
+      </label>
+      <textarea
+        id="socialDescription"
+        rows={2}
+        maxLength={320}
+        value={draft.socialDescription}
+        disabled={!canEdit}
+        placeholder={description || 'Shown under the title on Facebook, LinkedIn and X.'}
+        onChange={(e) => set('socialDescription', e.target.value)}
+      />
+      <p className="tiny muted">Used for Open Graph and X. Leave both empty to reuse the search title and description.</p>
+
       <details className="blog-advanced">
         <summary className="sub">Advanced</summary>
         <label htmlFor="canonicalUrl">Canonical address</label>
@@ -695,7 +747,203 @@ function SeoPanel({
           <input type="checkbox" checked={draft.noindex} disabled={!canEdit} onChange={(e) => set('noindex', e.target.checked)} />
           Hide from search engines (noindex)
         </label>
+        <label className="blog-check">
+          <input type="checkbox" checked={draft.nofollow} disabled={!canEdit} onChange={(e) => set('nofollow', e.target.checked)} />
+          Don't follow the links on this page (nofollow)
+        </label>
+        <p className="tiny muted">Robots: {draft.noindex ? 'noindex' : 'index'}, {draft.nofollow ? 'nofollow' : 'follow'}</p>
       </details>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+   Custom JSON-LD
+   --------------------------------------------------------------------------- */
+
+/**
+ * The same rules core/schema.ts applies on the server, run here for instant
+ * feedback. The server stays the authority — this only saves a round trip
+ * between typing a comma wrong and being told about it.
+ */
+function readSchema(raw: string): { types: string[]; error: string | null } {
+  const text = raw.trim();
+  if (!text) return { types: [], error: null };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (err) {
+    return { types: [], error: (err as Error).message };
+  }
+  const list =
+    value && typeof value === 'object' && !Array.isArray(value) && Array.isArray((value as Record<string, unknown>)['@graph'])
+      ? ((value as Record<string, unknown>)['@graph'] as unknown[])
+      : Array.isArray(value)
+        ? value
+        : [value];
+
+  const types: string[] = [];
+  for (const [i, entry] of list.entries()) {
+    const at = list.length > 1 ? ` (block ${i + 1})` : '';
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { types: [], error: `Every block must be a JSON object${at}.` };
+    }
+    const type = (entry as Record<string, unknown>)['@type'];
+    const name = typeof type === 'string' ? type : Array.isArray(type) ? type.find((t) => typeof t === 'string') : null;
+    if (!name) return { types: [], error: `Every block needs an "@type"${at}.` };
+    types.push(String(name));
+  }
+  return { types, error: null };
+}
+
+/** Starting points, not finished markup: every one needs the author's facts. */
+const SCHEMA_TEMPLATES: { label: string; build: (d: PostDraft, site: string) => unknown }[] = [
+  {
+    label: 'BlogPosting',
+    build: (d) => ({ '@type': 'BlogPosting', headline: d.seoTitle || d.title, description: d.metaDescription || d.excerpt }),
+  },
+  {
+    label: 'Article',
+    build: (d) => ({ '@type': 'Article', headline: d.seoTitle || d.title, description: d.metaDescription || d.excerpt }),
+  },
+  { label: 'WebPage', build: (d) => ({ '@type': 'WebPage', name: d.title, description: d.metaDescription || d.excerpt }) },
+  {
+    label: 'FAQPage',
+    build: () => ({
+      '@type': 'FAQPage',
+      mainEntity: [{ '@type': 'Question', name: 'A question', acceptedAnswer: { '@type': 'Answer', text: 'The answer.' } }],
+    }),
+  },
+  {
+    label: 'HowTo',
+    build: (d) => ({
+      '@type': 'HowTo',
+      name: d.title,
+      step: [{ '@type': 'HowToStep', name: 'First step', text: 'What to do.' }],
+    }),
+  },
+  {
+    label: 'BreadcrumbList',
+    build: (d, site) => ({
+      '@type': 'BreadcrumbList',
+      itemListElement: [{ '@type': 'ListItem', position: 1, name: d.title, item: site }],
+    }),
+  },
+  { label: 'Organization', build: (_d, site) => ({ '@type': 'Organization', name: 'Your organisation', url: site }) },
+  { label: 'Person', build: () => ({ '@type': 'Person', name: 'Their name', jobTitle: 'Their role' }) },
+];
+
+function SchemaPanel({
+  draft,
+  postId,
+  canEdit,
+  set,
+}: {
+  draft: PostDraft;
+  postId: string;
+  canEdit: boolean;
+  set: <K extends keyof PostDraft>(key: K, value: PostDraft[K]) => void;
+}) {
+  const me = useBlogMe();
+  const { types, error } = readSchema(draft.schemaJson);
+  const [generated, setGenerated] = useState<unknown[] | null>(null);
+  const [showing, setShowing] = useState(false);
+
+  function append(build: (d: PostDraft, site: string) => unknown) {
+    const block = build(draft, me.blog.url);
+    const current = readSchema(draft.schemaJson);
+    // Added to what is there, not over it — losing a block to a dropdown
+    // would be the worst thing this control could do.
+    if (!draft.schemaJson.trim() || current.error) {
+      set('schemaJson', JSON.stringify(block, null, 2));
+      return;
+    }
+    const value = JSON.parse(draft.schemaJson) as unknown;
+    const list = Array.isArray(value) ? value : [value];
+    set('schemaJson', JSON.stringify([...list, block], null, 2));
+  }
+
+  async function showGenerated() {
+    setShowing(true);
+    if (generated) return;
+    try {
+      const res = await api.get<{ generated: unknown[] }>(`/api/blog-admin/posts/${postId}/schema`);
+      setGenerated(res.generated);
+    } catch {
+      setGenerated([]);
+    }
+  }
+
+  return (
+    <section className="card blog-side">
+      <h3>Structured data</h3>
+      <p className="tiny muted">
+        The blog already writes BlogPosting, BreadcrumbList{draft.faqs.length ? ' and FAQPage' : ''} from this post.
+        Add your own only for something it cannot know.
+      </p>
+
+      <button type="button" className="link" onClick={() => (showing ? setShowing(false) : void showGenerated())}>
+        {showing ? 'Hide what the blog writes' : 'Show what the blog writes'}
+      </button>
+      {showing && (
+        <pre className="blog-code-view">{generated ? JSON.stringify(generated, null, 2) : 'Loading…'}</pre>
+      )}
+
+      <label className="blog-check">
+        <input
+          type="radio"
+          name="schemaMode"
+          checked={draft.schemaMode === 'EXTEND'}
+          disabled={!canEdit}
+          onChange={() => set('schemaMode', 'EXTEND')}
+        />
+        Add to it
+      </label>
+      <label className="blog-check">
+        <input
+          type="radio"
+          name="schemaMode"
+          checked={draft.schemaMode === 'REPLACE'}
+          disabled={!canEdit}
+          onChange={() => set('schemaMode', 'REPLACE')}
+        />
+        Replace it
+      </label>
+      <p className="tiny muted">
+        {draft.schemaMode === 'EXTEND'
+          ? 'A block of a type the blog already writes takes its place, so the page never carries two.'
+          : 'Only your blocks go on the page. Nothing is generated.'}
+      </p>
+
+      {canEdit && (
+        <div className="blog-templates">
+          <span className="tiny muted">Start from:</span>
+          {SCHEMA_TEMPLATES.map((t) => (
+            <button key={t.label} type="button" className="link tiny" onClick={() => append(t.build)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <textarea
+        className="blog-code"
+        rows={12}
+        spellCheck={false}
+        value={draft.schemaJson}
+        disabled={!canEdit}
+        placeholder="Leave empty for the automatic schema only"
+        onChange={(e) => set('schemaJson', e.target.value)}
+      />
+
+      {error ? (
+        <p className="tiny bad">
+          {/* JSON.parse's message has no full stop of its own. */}
+          Not valid JSON: {error.replace(/\.?$/, '.')} This post cannot be published until it is fixed.
+        </p>
+      ) : types.length ? (
+        <p className="tiny ok">Valid. {types.length === 1 ? '1 block' : `${types.length} blocks`}: {types.join(', ')}.</p>
+      ) : null}
     </section>
   );
 }

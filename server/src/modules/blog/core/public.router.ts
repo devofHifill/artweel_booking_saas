@@ -105,8 +105,17 @@ export function createBlogPublicRouter(cfg: BlogConfig): Router {
   router.get(
     `${base}/author/:slug`,
     wrap(async (req, res, next) => {
-      const author = await cfg.store.getAuthorBySlug(String(req.params.slug));
-      if (!author) return next();
+      const slug = String(req.params.slug);
+      const author = await cfg.store.getAuthorBySlug(slug);
+      if (!author) {
+        // An old address of a renamed author answers 301 to the current one.
+        const current = await cfg.store.findAuthorRedirect(slug);
+        if (current && current !== slug && (await cfg.store.getAuthorBySlug(current))) {
+          res.redirect(301, `${base}/author/${current}`);
+          return;
+        }
+        return next();
+      }
       await list(req, res, next, { authorId: author.id }, { kind: 'author', author });
     }),
   );
