@@ -30,6 +30,22 @@ function accountInvalid() {
   });
 }
 
+/**
+ * What Stripe answers when a RESTRICTED key is missing a permission: the same
+ * 403 and the same SDK class as an unreachable account, but Stripe pins it on
+ * no account and documents no code for it.
+ */
+type AppErrorish = { statusCode: number; code: string; message: string };
+
+function missingPermission() {
+  return new Stripe.errors.StripePermissionError({
+    type: 'invalid_request_error',
+    message:
+      "The provided key 'rk_test_***' does not have the required permissions " +
+      'for this endpoint.',
+  });
+}
+
 /** What Stripe answers when asked for an onboarding link to that same account. */
 function noSuchAccount() {
   return new Stripe.errors.StripeInvalidRequestError({
@@ -217,6 +233,33 @@ describe('a connected account this platform key cannot reach', () => {
     });
 
     expect(accountError(missingSession)).toBe(missingSession);
+  });
+
+  it('does not blame the studio for a permission the platform key lacks', () => {
+    const mapped = accountError(missingPermission()) as AppErrorish;
+
+    // The whole point: NOT the 409 that sends the owner through onboarding again.
+    expect(mapped.code).toBe('STRIPE_KEY_FORBIDDEN');
+    expect(mapped.code).not.toBe('STRIPE_ACCOUNT_UNREACHABLE');
+    expect(mapped.statusCode).toBe(502);
+    expect(mapped.message).toMatch(/platform's own Stripe key/);
+    expect(mapped.message).toMatch(/will not help/);
+    // Stripe's message names the key; it must not be passed on.
+    expect(mapped.message).not.toMatch(/rk_test/);
+  });
+
+  it('treats a rotated platform key and a mode mix-up as key problems too', () => {
+    for (const code of ['platform_api_key_expired', 'livemode_mismatch']) {
+      const mapped = accountError(
+        new Stripe.errors.StripeInvalidRequestError({
+          type: 'invalid_request_error',
+          code,
+          message: 'nope',
+        }),
+      ) as AppErrorish;
+
+      expect(mapped.code).toBe('STRIPE_KEY_FORBIDDEN');
+    }
   });
 
   it('leaves every other error alone, so a bug still surfaces as a bug', () => {
