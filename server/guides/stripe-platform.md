@@ -193,6 +193,7 @@ For one studio: **Studios → (the studio)**.
 |---|---|---|
 | "Stripe would not start payment setup: Stripe no longer recommends Accounts v1…" | Server running code from before the Accounts v2 change | Deploy current `main` |
 | "This studio's Stripe account can't be reached with the platform's Stripe key" | Account was created under a different Stripe account or sandbox, or access was revoked | Owner: **Finish Stripe setup** (creates a new one). You: **Reset Stripe connection** |
+| "Stripe refused the platform's own Stripe key for this request" | The platform's key was refused, not the studio's account: a **restricted key missing a permission**, a rotated key, or test and live mixed up | Nothing to do on the studio — reconnecting or resetting cannot fix it. The platform key needs checking; the API log has Stripe's reason and a dashboard link that names the permission |
 | Same message for a studio that **was** taking payments | The server has the wrong `STRIPE_SECRET_KEY` | Fix the key. Do **not** reset: the studio's real account is fine |
 | Studio finished onboarding, still "not yet able to take payments" | Stripe still wants details, or `account.updated` was missed | Owner: **Refresh status** (Settings → Payment Settings) shows what Stripe still needs. You: **Refresh Stripe status** |
 | Webhook deliveries **400** | Signing secret missing from `STRIPE_WEBHOOK_SECRET` | Put both secrets in, comma-separated, and deploy |

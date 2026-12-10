@@ -70,47 +70,84 @@ export function connectError(err: unknown): unknown {
 }
 
 /**
- * A connected account this platform key cannot reach, as a 409 a person can act on.
+ * Stripe's two 403s, told apart.
  *
- * A connected account belongs to the Stripe account that created it. One made
- * under another key — staging's, or a sandbox since replaced — answers every
- * call with `account_invalid`, and that reached the error handler as a bare 500
- * on refresh, checkout and refunds alike. Nothing retried will fix it: the
- * studio has to connect again, which is what the message says.
+ * Both arrive as HTTP 403 and the same SDK class, and they need opposite
+ * answers, so the only safe discriminator is what Stripe names.
  *
- * Stripe says it two ways. Reading the account, or acting on it, answers
- * `account_invalid` (a permission error). Minting an onboarding link for it
- * answers `resource_missing` on the `account` param — "No such account" — and
- * that one used to reach the owner as a 502 refusal behind "Finish Stripe
- * setup", on every click. A `resource_missing` on anything else (a checkout
- * session, say) is a different problem and is left alone.
+ * **The account.** `account_invalid` says, in Stripe's words, that the key
+ * "can't access the Account specified in the Stripe-Account header or the
+ * request path" because it "doesn't exist, isn't connected to your platform,
+ * or no longer grants your platform access". Minting an onboarding link for
+ * such an account says it differently — `resource_missing` on the `account`
+ * param, "No such account" — and that one used to reach the owner as a 502
+ * refusal behind "Finish Stripe setup", on every click. Nothing retried will
+ * fix either: the studio has to connect again, which is what the 409 says. A
+ * `resource_missing` on anything else (a checkout session, say) is a different
+ * problem and is left alone.
  *
- * Logged without Stripe's message, which echoes part of the secret key.
+ * **The platform's own key.** A 403 Stripe does NOT pin on the account is
+ * about the key we sent. A restricted key missing a permission is the common
+ * cause, and Stripe documents no code for it — there is nothing positive to
+ * match on, only the absence of an account code. These used to fall into the
+ * 409 above and tell the operator to connect the studio again: wrong, and
+ * acting on it builds a second account that fails identically.
+ * `platform_api_key_expired` and `livemode_mismatch` join it, because both
+ * are answered by looking at the key, not at the studio.
+ *
+ * Logged without Stripe's message, which echoes part of the key. The request
+ * log URL is logged where Stripe sends one: in the dashboard it names the
+ * permission that was missing.
  */
 export function accountError(err: unknown): unknown {
-  if (
-    !(err instanceof Stripe.errors.StripeError) ||
-    !(
-      err.code === 'account_invalid' ||
-      err instanceof Stripe.errors.StripePermissionError ||
-      (err.code === 'resource_missing' && err.param === 'account')
-    )
-  ) {
-    return err;
+  if (!(err instanceof Stripe.errors.StripeError)) return err;
+
+  const aboutTheAccount =
+    err.code === 'account_invalid' ||
+    (err.code === 'resource_missing' && err.param === 'account');
+
+  if (aboutTheAccount) {
+    logger.warn(
+      { requestId: err.requestId, stripeType: err.type, stripeCode: err.code },
+      'Connected account is not reachable with this Stripe key',
+    );
+
+    return new AppError(
+      "This studio's Stripe account can't be reached with the platform's Stripe key. " +
+        'It was connected under a different Stripe account, or access was revoked, ' +
+        'so the studio needs to connect Stripe again.',
+      409,
+      'STRIPE_ACCOUNT_UNREACHABLE',
+    );
   }
 
-  logger.warn(
-    { requestId: err.requestId, stripeType: err.type, stripeCode: err.code },
-    'Connected account is not reachable with this Stripe key',
-  );
+  const aboutTheKey =
+    err instanceof Stripe.errors.StripePermissionError ||
+    err.code === 'platform_api_key_expired' ||
+    err.code === 'livemode_mismatch';
 
-  return new AppError(
-    "This studio's Stripe account can't be reached with the platform's Stripe key. " +
-      'It was connected under a different Stripe account, or access was revoked, ' +
-      'so the studio needs to connect Stripe again.',
-    409,
-    'STRIPE_ACCOUNT_UNREACHABLE',
-  );
+  if (aboutTheKey) {
+    logger.error(
+      {
+        requestId: err.requestId,
+        stripeType: err.type,
+        stripeCode: err.code,
+        requestLogUrl: (err.raw as { request_log_url?: string } | null)?.request_log_url,
+      },
+      'Stripe refused the platform key for this request; check its permissions',
+    );
+
+    return new AppError(
+      "Stripe refused the platform's own Stripe key for this request. " +
+        "Connecting the studio's Stripe account again will not help: the platform's " +
+        'key may be missing a permission, or have been rotated, or be for the wrong ' +
+        "mode. The server log has Stripe's reason.",
+      502,
+      'STRIPE_KEY_FORBIDDEN',
+    );
+  }
+
+  return err;
 }
 
 export class StripeProvider implements PaymentProvider {

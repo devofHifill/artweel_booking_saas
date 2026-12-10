@@ -93,6 +93,10 @@ not carry over.
 2. Copy the **Secret key** (`sk_test_…`). This becomes `STRIPE_SECRET_KEY`.
 3. The publishable key is not used — every Stripe page is hosted by Stripe.
 4. Never paste the secret key into chat, tickets or the repo.
+5. A **restricted key** (`rk_…`) works the same way — the code does not look at
+   the prefix. If one is used, run `docs/STRIPE-RESTRICTED-KEY-DRY-RUN.md`
+   first: a missing permission is a Stripe 403, and three places in the code
+   report a 403 as something else.
 
 ### A4. Webhook destinations — two of them
 
@@ -221,6 +225,12 @@ Per studio: **Admin → Studios → (studio)**.
 
 ### A9. Going live (real money)
 
+**If the live key is a restricted key, do
+`docs/STRIPE-RESTRICTED-KEY-DRY-RUN.md` in test mode before step 3 below.** It
+proves the permission set without live credentials, and turns a missing
+permission into a clear error in a sandbox rather than a studio that cannot
+take payments.
+
 1. Stripe → **Activate account** (live mode): business details, bank account,
    identity, for the **platform** itself.
 2. Switch the dashboard to **Live mode**. Set what the sandbox could not:
@@ -247,6 +257,7 @@ Per studio: **Admin → Studios → (studio)**.
 | "Stripe would not start payment setup: Stripe no longer recommends Accounts v1…" | Server running code from before the Accounts v2 change | Deploy current `main` |
 | "This studio's Stripe account can't be reached with the platform's Stripe key" | Account was created under a different Stripe account / sandbox, or access revoked | Owner: **Finish Stripe setup** (creates a new one). Superadmin: Reset Stripe connection |
 | Same message for a studio that **was** taking payments | The server has the wrong `STRIPE_SECRET_KEY` | Fix the key; do **not** reset — the studio's real account is fine |
+| "Stripe refused the platform's own Stripe key for this request" | The platform's key was refused, not the studio's account: a **restricted key missing a permission**, a rotated key, or test and live mixed up | Check the key, not the studio — resetting or reconnecting cannot fix it. The API log carries Stripe's reason and a link to the request in the dashboard, which names the permission. See `STRIPE-RESTRICTED-KEY-DRY-RUN.md` |
 | Studio finished onboarding, still "not yet able to take payments" | Stripe still wants details, or `account.updated` was missed | Owner: **Refresh status** (Settings → Payment Settings) — shows what Stripe still needs. Superadmin: Refresh Stripe status |
 | Webhook deliveries **400** | Signing secret missing from `STRIPE_WEBHOOK_SECRET` | Put both secrets in, comma-separated; deploy |
 | Webhook deliveries **404** | Wrong URL | `https://bookaihub.com/webhooks/stripe` |
