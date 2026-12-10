@@ -32,8 +32,9 @@ function accountInvalid() {
 
 /**
  * What Stripe answers when a RESTRICTED key is missing a permission: the same
- * 403 and the same SDK class as an unreachable account, but Stripe pins it on
- * no account and documents no code for it.
+ * 403 as an unreachable account, pinned on no account. This shape is the one
+ * the SDK classes as a permission error; `morePermissionsRequired` below is
+ * what the live API actually answered when probed, and it does not.
  */
 type AppErrorish = { statusCode: number; code: string; message: string };
 
@@ -260,6 +261,47 @@ describe('a connected account this platform key cannot reach', () => {
 
       expect(mapped.code).toBe('STRIPE_KEY_FORBIDDEN');
     }
+  });
+
+  it('recognises the codes the live API actually answers with', () => {
+    // Probing the live restricted key on 2026-12-10: every scope it lacked came
+    // back as an invalid_request_error, which is NOT a StripePermissionError, so
+    // the SDK-class test alone let these through as a bare 500.
+    const morePermissionsRequired = new Stripe.errors.StripeInvalidRequestError({
+      type: 'invalid_request_error',
+      code: 'more_permissions_required',
+      statusCode: 403,
+      message: 'The provided key does not have the required permissions.',
+    });
+    // The v2 core-accounts endpoint words the same refusal differently.
+    const v2Forbidden = new Stripe.errors.StripeInvalidRequestError({
+      type: 'invalid_request_error',
+      code: 'forbidden',
+      statusCode: 403,
+      message: 'forbidden',
+    });
+
+    for (const err of [morePermissionsRequired, v2Forbidden]) {
+      const mapped = accountError(err) as AppErrorish;
+
+      expect(mapped.code).toBe('STRIPE_KEY_FORBIDDEN');
+      expect(mapped.statusCode).toBe(502);
+      // It must no longer be handed back untouched to surface as a 500.
+      expect(mapped).not.toBe(err);
+    }
+  });
+
+  it('does not claim a key problem for a "forbidden" that is not a 403', () => {
+    // `forbidden` is generic enough that the status code has to agree, or an
+    // unrelated failure would be mislabelled as the key's fault.
+    const elsewhere = new Stripe.errors.StripeInvalidRequestError({
+      type: 'invalid_request_error',
+      code: 'forbidden',
+      statusCode: 500,
+      message: 'forbidden',
+    });
+
+    expect(accountError(elsewhere)).toBe(elsewhere);
   });
 
   it('leaves every other error alone, so a bug still surfaces as a bug', () => {

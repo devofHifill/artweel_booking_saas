@@ -88,12 +88,24 @@ export function connectError(err: unknown): unknown {
  *
  * **The platform's own key.** A 403 Stripe does NOT pin on the account is
  * about the key we sent. A restricted key missing a permission is the common
- * cause, and Stripe documents no code for it — there is nothing positive to
- * match on, only the absence of an account code. These used to fall into the
- * 409 above and tell the operator to connect the studio again: wrong, and
- * acting on it builds a second account that fails identically.
- * `platform_api_key_expired` and `livemode_mismatch` join it, because both
- * are answered by looking at the key, not at the studio.
+ * cause, and it does have a name: probing the live key on 2026-12-10 answered
+ * every scope it lacked with type `invalid_request_error`, code
+ * `more_permissions_required`, and the v2 core-accounts endpoint with code
+ * `forbidden`. Note the type: that is a StripeInvalidRequestError, NOT a
+ * StripePermissionError, so matching the SDK class alone — which is what this
+ * branch first did — missed the very case it was written for. Both codes are
+ * matched explicitly now. `platform_api_key_expired` and `livemode_mismatch`
+ * join them, because all of these are answered by looking at the key, not at
+ * the studio. These used to fall through as a plain 500, or into the 409 above
+ * and tell the operator to connect the studio again: wrong, and acting on it
+ * builds a second account that fails identically.
+ *
+ * One ambiguity survives on purpose. A key with no Connect access at all can
+ * draw `account_invalid` rather than `more_permissions_required` (seen on a
+ * write probe the same day), so the 409 branch above can still fire for what
+ * is really a key problem. Telling those apart needs a second API call, which
+ * does not belong in an error mapper; the exposure is that a caller which
+ * reacts to the 409 by creating a replacement account would still do so.
  *
  * Logged without Stripe's message, which echoes part of the key. The request
  * log URL is logged where Stripe sends one: in the dashboard it names the
@@ -123,6 +135,8 @@ export function accountError(err: unknown): unknown {
 
   const aboutTheKey =
     err instanceof Stripe.errors.StripePermissionError ||
+    err.code === 'more_permissions_required' ||
+    (err.statusCode === 403 && err.code === 'forbidden') ||
     err.code === 'platform_api_key_expired' ||
     err.code === 'livemode_mismatch';
 
